@@ -1,0 +1,11 @@
+{
+  "pages": ["pages/home/index"],
+  "window": {
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "提肛大作战",
+    "navigationBarBackgroundColor": "#faf2ed",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#faf2ed"
+  },
+  "style": "v2"
+}

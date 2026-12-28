@@ -1,0 +1,20 @@
+# 微信开发者工具本地私有配置
+project.private.config.json
+
+# 云函数依赖（部署时云端安装）
+cloudfunctions/**/node_modules/
+cloudfunctions/**/package-lock.json
+
+# 本地云凭证与真实环境配置（切勿提交）
+cloudbaserc.json
+.env
+.env.*
+*.local
+
+# 备份与临时文件
+.backup-*/
+tools/
+
+# 系统文件
+.DS_Store
+Thumbs.db

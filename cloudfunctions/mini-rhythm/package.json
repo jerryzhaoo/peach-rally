@@ -1,0 +1,10 @@
+{
+  "name": "mini-rhythm",
+  "version": "1.0.0",
+  "description": "提肛大作战：用户资料与打卡同步云函数",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.4",
+    "wx-server-sdk": "~2.6.3"
+  }
+}

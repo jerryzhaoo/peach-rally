@@ -1,0 +1,19 @@
+{
+  "envId": "your-env-id",
+  "functionRoot": "./cloudfunctions",
+  "functions": [
+    {
+      "name": "mini-rhythm",
+      "handler": "index.main",
+      "timeout": 10,
+      "memorySize": 1024,
+      "runtime": "Nodejs20.19",
+      "installDependency": true,
+      "envVariables": {
+        "APP_SECRET_ID": "YOUR_TENCENTCLOUD_SECRET_ID",
+        "APP_SECRET_KEY": "YOUR_TENCENTCLOUD_SECRET_KEY",
+        "APP_STORAGE_BUCKET": "default"
+      }
+    }
+  ]
+}

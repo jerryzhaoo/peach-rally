@@ -1,0 +1,7 @@
+page { background: #141022; color: #fff8f3; font-family: system-ui, sans-serif; }
+button { box-sizing: border-box; background: none; color: inherit; padding: 0; margin: 0; line-height: normal; border-radius: 0; }
+button::after { border: 0; }
+[disabled] { opacity: .5; }
+image { display: block; }
+
+view, button, image, text { -webkit-tap-highlight-color: transparent; }

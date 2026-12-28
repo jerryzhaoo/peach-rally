@@ -1,0 +1,247 @@
+<page-meta page-style="{{(tab === 0 ? 'overflow:hidden;height:100%;' : '') + (theme === 'day' ? 'background:#faf2ed;color:#38283a;' : 'background:#141022;color:#fff8f3;')}}"/>
+<view class="nav-bar theme-{{theme}}" style="padding-top:{{statusBarHeight}}px;">
+  <view class="nav-inner">
+    <view class="nav-logo-wrap"><image class="nav-logo" src="/assets/nav-logo.png" mode="aspectFit"/></view>
+    <text class="nav-title">{{tab === 3 ? '设置' : '提肛大作战'}}</text>
+  </view>
+</view>
+<view class="shell theme-{{theme}} {{tab === 0 ? 'training-shell' : ''}}" style="padding-top:{{statusBarHeight + 44 + (tab === 0 ? 0 : 12)}}px;{{tab === 0 ? ' height:' + trainingHeight + 'px;' : ''}}">
+  <view wx:if="{{tab === 0}}" class="training">
+    <image wx:if="{{theme === 'night'}}" class="night-bloom" src="/assets/night-bloom.png" mode="scaleToFill" aria-hidden="true"/>
+    <view class="intro">
+      <view class="session-title">提肛训练</view>
+      <view class="intro-actions">
+        <view class="reminder-entry {{trainingDue ? 'due' : ''}}" bindtap="openReminder" aria-label="训练提醒{{reminder.enabled ? '，每天 ' + reminder.time : '，未开启'}}{{trainingDue ? '，今天还未训练' : ''}}">
+          <image src="/assets/{{theme === 'day' ? 'bell-day' : 'bell'}}.png" aria-hidden="true"/><text aria-live="polite">{{trainingDue ? '到点训练' : reminder.enabled ? reminder.time + ' 提醒' : '训练提醒'}}</text>
+        </view>
+        <view class="help" bindtap="guide" aria-label="训练指南">?</view>
+      </view>
+    </view>
+
+    <view class="song" bindtap="chooseTrack">
+      <image class="cover" mode="aspectFill" src="{{tracks[track].art}}"/>
+      <view class="song-text"><view class="strong">{{tracks[track].name}}</view><view class="song-meta">
+        <text class="difficulty difficulty-{{tracks[track].difficulty}}">{{tracks[track].difficultyLabel}}</text>
+        <text class="small">{{tracks[track].bpm}} BPM</text>
+      </view></view>
+      <view class="change">切换 <text>›</text></view>
+    </view>
+    <view class="timeline"><text>{{clock}}</text><view class="rail"><view class="fill" style="width:{{progress}}%"></view></view><text>01:00</text></view>
+
+    <view class="stage">
+      <view class="highway">
+        <view class="field-blooms {{status === 'playing' && lane >= 0 ? 'closed' : ''}}" aria-hidden="true">
+          <view wx:for="{{['left-top', 'left-middle', 'left-bottom', 'right-top', 'right-bottom']}}" wx:key="*this" class="bloom bloom-{{item}}">
+            <view class="bloom-image bloom-open"/>
+            <view class="bloom-image bloom-closed"/>
+          </view>
+        </view>
+        <view class="single-lane" aria-hidden="true"></view>
+        <view class="track-core" aria-hidden="true"></view>
+        <view class="side-tick" aria-hidden="true"></view>
+        <block wx:for="{{notes}}" wx:key="id">
+          <view wx:if="{{item.sustained}}" aria-hidden="true" class="note-tail {{item.color}}" style="top:{{item.tail}}%;height:{{item.length}}%"></view>
+        </block>
+        <view class="judge-ring {{lane >= 0 ? actions[lane].color : ''}}" aria-hidden="true"><view class="ring-center"></view></view>
+        <view class="note {{item.color}}" wx:for="{{notes}}" wx:key="id" style="top:{{item.y}}%"><text class="note-symbol">{{item.symbol}}</text><text>{{item.label}}</text></view>
+        <view wx:if="{{lane === 1}}" class="hold-meter" aria-hidden="true" style="background:conic-gradient({{theme === 'day' ? '#c49a72' : '#ecd1ff'}} {{actionProgress}}%, {{theme === 'day' ? '#ead9cf' : '#5d447d'}} {{actionProgress}}%)"></view>
+        <block wx:for="{{pulses}}" wx:for-item="pulse" wx:key="id">
+          <view class="hit-overlay {{pulse.color}}" aria-hidden="true">
+            <view class="hit-origin" aria-hidden="true">
+              <view class="hit-wave"></view>
+              <view wx:if="{{pulse.color === 'hold'}}" class="hit-wave echo"></view>
+              <view class="hit-flare"></view>
+              <view class="spark-arm" wx:for="{{pulse.sparks}}" wx:for-item="angle" wx:key="*this" style="transform:rotate({{angle}}deg)">
+                <view class="spark {{index % 2 ? 'short' : ''}}"></view>
+              </view>
+            </view>
+          </view>
+        </block>
+      </view>
+      <view class="cue">
+        <view class="phase-row {{lane >= 0 ? actions[lane].color : ''}}">
+          <text class="phase">{{phase}}</text>
+          <text wx:if="{{remaining}}" class="remaining">{{remaining}}</text>
+        </view>
+        <view class="action-rail {{remaining ? actions[lane].color : 'hidden-rail'}}"><view class="action-fill" style="width:{{actionProgress}}%"></view></view>
+        <text class="hint">{{hint}}</text>
+      </view>
+    </view>
+
+    <view class="controls">
+      <view class="icon-btn" bindtap="toggleMute" aria-label="{{muted ? '恢复配乐' : '配乐静音'}}" aria-pressed="{{muted}}"><image src="/assets/{{muted ? 'mute' : 'volume'}}.png"/></view>
+      <view class="play" bindtap="toggle" disabled="{{status === 'loading'}}">
+        <view wx:if="{{status === 'playing'}}" class="pause-icon"><view class="pause-bar"/><view class="pause-bar"/></view>
+        <view wx:else class="play-icon"/>
+        {{status === 'loading' ? '加载中' : status === 'playing' ? '暂停' : status === 'paused' ? '继续训练' : status === 'done' ? '再练一局' : '开始训练'}}
+      </view>
+      <view class="icon-btn" bindtap="reset" aria-label="重置训练"><image src="/assets/reset.png"/></view>
+    </view>
+
+    <view wx:if="{{loginOpen}}" class="sheet-mask" bindtap="closeLogin" aria-label="关闭登录">
+      <view class="sheet-panel login-panel" catchtap="noop">
+        <view class="sheet-head">
+          <view class="sheet-title">登录提肛总动员</view>
+          <view class="sheet-close" bindtap="closeLogin" aria-label="关闭">✕</view>
+        </view>
+        <view class="login-desc">登录后开始训练，打卡记录会同步到云端。</view>
+        <button class="avatar-picker avatar-picker-lg" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" aria-label="使用微信头像">
+          <image wx:if="{{profileDraft.avatarUrl}}" class="avatar-picker-img" src="{{profileDraft.avatarUrl}}" mode="aspectFill"/>
+          <text wx:else class="avatar-picker-empty" aria-hidden="true">👤</text>
+        </button>
+        <input class="profile-input" type="nickname" aria-label="微信昵称" maxlength="{{nicknameLimit}}" placeholder="请输入微信昵称" placeholder-class="small profile-copy" value="{{profileDraft.nickname}}" bindinput="editNickname" confirm-type="done" bindconfirm="saveProfile"/>
+        <view class="profile-save" bindtap="saveProfile">登录并开始</view>
+        <view class="small profile-copy settings-copy" aria-live="polite">{{profileMessage || '头像默认使用微信头像，也可点击更换。'}}</view>
+      </view>
+    </view>
+
+    <view wx:if="{{sheetOpen}}" class="sheet-mask" bindtap="closeSheet" aria-label="关闭歌单">
+      <view class="sheet-panel" catchtap="noop">
+      <view class="sheet-head">
+          <view class="sheet-title"><image class="sheet-icon" src="/assets/wave.png" aria-hidden="true"/>训练歌单</view>
+          <view class="sheet-close" bindtap="closeSheet" aria-label="关闭">✕</view>
+        </view>
+        <view class="sheet-list">
+          <view wx:for="{{tracks}}" wx:key="name" class="sheet-song {{track === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="pickTrack" aria-pressed="{{track === index}}">
+            <image class="cover" mode="aspectFill" src="{{item.art}}"/>
+            <view class="song-text">
+              <view class="strong">{{item.name}}</view>
+              <view class="song-meta"><text class="small">{{item.bpm}} BPM</text></view>
+            </view>
+            <text class="difficulty difficulty-{{item.difficulty}}">{{item.difficultyLabel}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+  </view>
+
+  <view wx:if="{{tab === 1}}">
+    <view class="title">打卡记录</view>
+    <view class="subtitle">练完一首记一次；未练完的时长也会累计。</view>
+    <view class="card block" aria-label="打卡日历">
+      <view class="pills" aria-label="打卡视图">
+        <view wx:for="{{calendarModes}}" wx:key="id" class="pill {{calendarMode === item.id ? 'selected' : ''}}" aria-pressed="{{calendarMode === item.id}}" data-mode="{{item.id}}" bindtap="selectCalendar">{{item.label}}</view>
+      </view>
+      <view class="calendar-head">
+        <view class="calendar-arrow" data-delta="-1" bindtap="stepCalendar" aria-label="上{{calendarUnit}}">‹</view>
+        <view class="calendar-period" aria-live="polite"><view class="strong">{{calendar.period}}</view></view>
+        <view class="calendar-arrow" data-delta="1" bindtap="stepCalendar" aria-label="下{{calendarUnit}}" disabled="{{calendarOffset === 0}}">›</view>
+      </view>
+      <view wx:if="{{calendarMode !== 'year'}}" class="calendar-week-row" aria-hidden="true">
+        <text wx:for="{{weekLabels}}" wx:key="*this" class="small calendar-week">{{item}}</text>
+      </view>
+      <view class="calendar-grid {{calendarMode === 'year' ? 'annual' : ''}}" aria-label="{{calendar.period}}打卡分布">
+        <block wx:for="{{calendar.cells}}" wx:key="key">
+          <view wx:if="{{item.blank}}" class="calendar-blank" aria-hidden="true"></view>
+          <view wx:else class="calendar-cell {{item.checked ? 'checked' : ''}} {{item.current ? 'current' : ''}} {{item.selected ? 'chosen' : ''}}" aria-label="{{item.accessible}}" aria-pressed="{{item.selected}}" disabled="{{item.future}}" data-key="{{item.key}}" bindtap="selectCalendarCell" hover-class="calendar-cell-hover" hover-stay-time="120">
+            <text>{{item.label}}</text><text wx:if="{{calendarMode === 'year'}}">{{item.detail}}</text>
+            <view wx:elif="{{item.checked}}" class="calendar-dot" aria-hidden="true"></view>
+          </view>
+        </block>
+      </view>
+      <view class="calendar-summary" aria-live="polite">
+        <view class="summary-head"><text class="strong">{{calendar.summary}}</text><view wx:if="{{calendar.selected !== null}}" class="summary-clear accent" bindtap="clearCalendarDay">查看整月</view></view>
+        <view class="small"><text wx:if="{{calendar.selected === null}}">打卡 {{calendar.checkedDays}} 天 · </text>完成 {{calendar.rounds}} 次 · {{calendar.duration.minutes}} 分 {{calendar.duration.seconds}} 秒</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{tab === 2}}">
+    <view class="eyebrow">THE LEADERBOARD</view><view class="title section-title">动员排行榜</view>
+    <view class="subtitle">跟着大家一起练。</view>
+    <view class="card block board">
+      <view class="pills rank-pills" aria-label="排行榜类别"><view wx:for="{{rankCategories}}" wx:key="label" class="pill {{rank === index ? 'selected' : ''}}" data-index="{{index}}" bindtap="setRank" aria-pressed="{{rank === index}}">{{item.label}}</view></view>
+      <view class="small rank-description">{{rankCategories[rank].description}} · 北京时间</view>
+      <view class="profile-record">
+        <view class="profile-identity">
+          <text wx:if="{{profile.avatar !== -1}}" class="profile-avatar" aria-label="{{profileAvatars[profile.avatar].label}}">{{profileAvatars[profile.avatar].glyph}}</text>
+            <image wx:else class="profile-avatar profile-avatar-img" src="{{profile.avatarUrl}}" mode="aspectFill" aria-label="自定义头像"/>
+          <view class="profile-name"><view class="strong">{{profile.nickname}}</view><view class="small profile-copy">{{profile.nickname ? (online ? '跟练打卡自动上传' : '联网后自动同步') : '登录后开启排行'}}</view></view>
+        </view>
+        <text class="accent profile-total">{{personalScore}} {{rankCategories[rank].unit}}</text>
+      </view>
+      <view class="sample-board">
+        <view class="sample-badge">示例数据 / Mock</view>
+        <view wx:for="{{sampleRows}}" wx:key="name" class="line sample-line">
+          <text class="sample-rank {{index === 0 ? 'accent' : ''}}">{{index + 1}}</text>
+          <text class="sample-name">{{item.name}}</text>
+          <text class="accent sample-score">{{item.score}} {{rankCategories[rank].unit}}</text>
+        </view>
+        <view class="small sample-note">示例仅用于预览，不计入多人排行。</view>
+      </view>
+      <view class="online-board-title">多人排行</view>
+      <view wx:if="{{!board.length}}" class="empty">
+        <image class="empty-icon" src="/assets/trophy.png"/>
+        {{!online ? '当前为离线体验，联网后才显示多人排名。' : syncLabel === '同步中…' ? '正在同步榜单…' : syncLabel === '同步失败 · 点按重试' ? '暂时无法加载榜单。' : '还没有人上榜，来完成第一次训练吧！'}}
+      </view>
+      <view wx:for="{{board}}" wx:key="name" class="line {{item.mine ? 'accent' : ''}}"><text>{{index + 1}}.　{{item.name}}{{item.mine ? '（我）' : ''}}</text><text>{{item.score}} {{rankCategories[rank].unit}}</text></view>
+      <view wx:if="{{online}}" class="sync" bindtap="sync">{{syncLabel || '刷新排行榜'}}</view>
+    </view>
+  </view>
+  <view wx:if="{{tab === 3}}" aria-label="设置">
+    <view class="profile-banner {{profile.nickname ? '' : 'profile-banner-guest'}}" aria-expanded="{{editingProfile}}">
+      <button wx:if="{{editingProfile}}" class="profile-avatar banner-avatar profile-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" catchtap="noop" aria-label="更换头像">
+        <image wx:if="{{profileDraft.avatarUrl}}" class="profile-avatar-img" src="{{profileDraft.avatarUrl}}" mode="aspectFill"/>
+        <text wx:else class="avatar-picker-empty" aria-hidden="true">👤</text>
+      </button>
+      <image wx:elif="{{profile.avatarUrl}}" class="profile-avatar banner-avatar profile-avatar-img" src="{{profile.avatarUrl}}" mode="aspectFill" aria-label="头像"/>
+      <text wx:else class="profile-avatar banner-avatar banner-avatar-default" aria-label="默认头像">👤</text>
+      <view class="profile-name banner-name"><view>{{(editingProfile ? profileDraft.nickname : profile.nickname) || '未登录'}}</view></view>
+      <view class="profile-edit-chip" bindtap="toggleProfileEditor" aria-label="{{editingProfile ? '取消编辑' : '编辑资料'}}">
+        <text aria-hidden="true">{{editingProfile ? '✕' : '✎'}}</text>
+      </view>
+    </view>
+    <view wx:if="{{editingProfile}}" class="card block profile-editor">
+      <input class="profile-input" type="nickname" aria-label="昵称" aria-required="true" aria-invalid="{{profileMessage === '请输入昵称。'}}" maxlength="{{nicknameLimit}}" placeholder="请输入微信昵称" placeholder-class="small profile-copy" value="{{profileDraft.nickname}}" bindinput="editNickname" confirm-type="done" bindconfirm="saveProfile"/>
+      <view class="profile-save" bindtap="saveProfile">保存资料</view>
+      <view wx:if="{{profileMessage}}" class="small profile-copy settings-copy" aria-live="polite">{{profileMessage}}</view>
+    </view>
+    <view id="reminder-settings" class="card settings-card">
+      <view class="reminder-row">
+        <view class="reminder-title"><image src="/assets/{{theme === 'day' ? 'bell-day' : 'bell'}}.png" aria-hidden="true"/><view>每日训练提醒<view class="small settings-caption">开启后，训练页到点提示</view></view></view>
+        <view class="settings-switch {{reminder.enabled ? 'is-on' : ''}}" role="switch" aria-checked="{{reminder.enabled}}" aria-label="每日训练提醒" bindtap="toggleReminder"><view class="switch-track" aria-hidden="true"><view class="switch-thumb"/></view></view>
+      </view>
+      <view class="settings-row reminder-time-row">
+        <text>时间</text>
+        <picker class="reminder-picker" mode="time" value="{{reminder.time}}" bindchange="changeReminderTime" aria-label="提醒时间，{{reminder.time}}，本地时间">
+          <view class="settings-sample">{{reminder.time}}</view>
+        </picker>
+        <view class="reminder-disclosure accent" bindtap="toggleCalendarHelp" aria-expanded="{{calendarHelpOpen}}">日历提醒 <text aria-hidden="true">{{calendarHelpOpen ? '▴' : '▾'}}</text></view>
+      </view>
+      <view wx:if="{{calendarHelpOpen}}" class="reminder-help">
+        <view class="small settings-copy">{{calendarAvailable ? '退出后想收到通知，请添加到系统日历；改时间或取消也需在日历里操作。' : '当前微信环境无法添加日历，请在手机日历中手动设置每天重复。'}}</view>
+        <view wx:if="{{reminder.enabled && calendarAvailable}}" class="settings-sample reminder-calendar" bindtap="addReminderCalendar" disabled="{{addingReminderCalendar}}">{{addingReminderCalendar ? '正在添加…' : '添加到系统日历'}}</view>
+        <view wx:elif="{{calendarAvailable}}" class="small settings-copy">开启提醒后可添加到系统日历。</view>
+      </view>
+      <view wx:if="{{reminderMessage}}" class="small settings-copy" aria-live="polite">{{reminderMessage}}</view>
+    </view>
+    <view class="card settings-card settings-theme">
+      <view class="settings-label"><image class="settings-label-icon" src="/assets/theme.png" aria-hidden="true"/>主题外观</view>
+      <view class="pills settings-pills" aria-label="主题外观，自动模式按本地时间切换，06:00 至 18:00 为白天">
+        <view wx:for="{{themeModes}}" wx:key="id" class="pill {{themeMode === item.id ? 'selected' : ''}}" data-mode="{{item.id}}" bindtap="chooseTheme" aria-pressed="{{themeMode === item.id}}">{{item.label}}</view>
+      </view>
+      <view class="small theme-caption">自动模式：每天 06:00–18:00 使用白天主题。</view>
+    </view>
+    <view class="card settings-card">
+      <view class="reminder-row">
+        <view class="reminder-title"><image src="/assets/volume.png" aria-hidden="true"/><view>夹拍提示音<view class="small settings-caption">不影响训练配乐</view></view></view>
+        <view class="settings-switch {{sound.enabled ? 'is-on' : ''}}" role="switch" aria-checked="{{sound.enabled}}" aria-label="夹拍提示音" bindtap="toggleCueSound"><view class="switch-track" aria-hidden="true"><view class="switch-thumb"/></view></view>
+      </view>
+      <view class="settings-row">
+        <text>音量</text>
+        <view class="settings-slider" aria-label="音效音量" bindtap="setCueVolume" catchtouchmove="setCueVolume" catchtouchstart="setCueVolume">
+          <view class="slider-track" aria-hidden="true"><view class="slider-fill" style="width:{{sound.volume}}%"></view></view>
+          <view class="slider-knob" style="left:{{sound.volume}}%" aria-hidden="true"></view>
+        </view>
+        <text class="accent settings-percent">{{sound.volume}}%</text>
+        <view class="settings-sample" disabled="{{!sound.enabled || sound.volume === 0}}" bindtap="previewCueSound">试听</view>
+      </view>
+    </view>
+  </view>
+</view>
+<view class="tabbar theme-{{theme}}">
+  <view wx:for="{{tabs}}" wx:key="name" wx:if="{{!item.hidden}}" data-index="{{index}}" bindtap="switchTab" class="tab {{tab === index ? 'active' : ''}}" aria-current="{{tab === index ? 'page' : 'false'}}">
+    <image src="/assets/{{item.icon}}{{tab === index ? '-active' : ''}}.png"/><text>{{item.name}}</text>
+  </view>
+</view>
