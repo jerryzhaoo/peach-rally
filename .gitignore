@@ -21,6 +21,10 @@ demo-tracks/**/*.wav
 demo-tracks/matched/
 demo-tracks/mp3/
 
+# 对话中贴到工作区根目录的截图（不是项目素材）
+image.png
+image.*.png
+
 # 系统文件
 .DS_Store
 Thumbs.db
