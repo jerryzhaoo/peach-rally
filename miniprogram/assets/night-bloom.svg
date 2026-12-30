@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 420 600">
+  <defs>
+    <linearGradient id="petal" x1="0" x2="1" y1="1" y2="0">
+      <stop stop-color="#141629"/><stop offset=".45" stop-color="#282d52"/><stop offset=".75" stop-color="#7773a1"/><stop offset="1" stop-color="#b0bef1"/>
+    </linearGradient>
+    <radialGradient id="mist"><stop stop-color="#26294e" stop-opacity=".72"/><stop offset="1" stop-color="#090a13" stop-opacity="0"/></radialGradient>
+    <g id="blade">
+      <path d="M0 0C-32-28-39-69-7-119 15-101 42-48 0 0Z" fill="url(#petal)" stroke="#b8c5fd" stroke-opacity=".3" stroke-width=".6"/>
+      <path d="M0 0C14-41-10-74-7-119" fill="none" stroke="#dad9ff" stroke-opacity=".72" stroke-width=".8"/>
+      <path d="M0 0C1-35-25-50-10-91" fill="none" stroke="#13172d" stroke-opacity=".8" stroke-width="1.2"/>
+    </g>
+    <g id="bloom">
+      <use xlink:href="#blade"/><use xlink:href="#blade" transform="rotate(30)"/><use xlink:href="#blade" transform="rotate(60)"/>
+      <use xlink:href="#blade" transform="rotate(90)"/><use xlink:href="#blade" transform="rotate(120)"/><use xlink:href="#blade" transform="rotate(150)"/>
+      <use xlink:href="#blade" transform="rotate(180)"/><use xlink:href="#blade" transform="rotate(210)"/><use xlink:href="#blade" transform="rotate(240)"/>
+      <use xlink:href="#blade" transform="rotate(270)"/><use xlink:href="#blade" transform="rotate(300)"/><use xlink:href="#blade" transform="rotate(330)"/>
+      <circle r="19" fill="#16203a" stroke="#96abec" stroke-opacity=".5"/><circle r="11" fill="none" stroke="#c6d6ff" stroke-opacity=".65" stroke-dasharray="1 3"/>
+    </g>
+  </defs>
+  <ellipse cx="355" cy="105" rx="165" ry="148" fill="url(#mist)"/>
+  <ellipse cx="34" cy="403" rx="155" ry="169" fill="url(#mist)"/>
+  <g fill="none" stroke="#8c9ddb" opacity=".31">
+    <circle cx="397" cy="93" r="151" stroke-dasharray="1 7"/><circle cx="3" cy="411" r="135" stroke-dasharray="1 8"/>
+    <path d="M32 110h12m-6-6v12m312 207h10m-5-5v10M111 545h13m-6-6v12"/>
+  </g>
+  <g fill="#c1d4ff" opacity=".6">
+    <circle cx="60" cy="182" r="1.5"/><circle cx="138" cy="90" r="1"/><circle cx="97" cy="247" r="1.5"/>
+    <circle cx="342" cy="223" r="1.2"/><circle cx="306" cy="384" r="1.25"/><circle cx="363" cy="436" r="1.6"/><circle cx="72" cy="561" r="1.2"/>
+  </g>
+</svg>

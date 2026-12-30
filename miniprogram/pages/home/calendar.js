@@ -72,3 +72,14 @@ export function checkInCalendar(counts, daily, mode, offset, today, selected = n
     })
   return { period, checkedDays, rounds, seconds, cells, selected: chosen, summary: chosen === null ? (mode === 'year' ? '年度时段合计' : '月度时段合计') : `${utcDate(chosen).getUTCMonth() + 1}月${utcDate(chosen).getUTCDate()}日` }
 }
+
+// 连续打卡奖励：满 STREAK_GOAL 天可指定一首曲目永久免费，领取后重新计数
+export const STREAK_GOAL = 7
+/** @param {Map<number, number>} counts @param {number} today @param {number} startDay */
+export function streakDays(counts, today, startDay = 0) {
+  // 今天还没打卡时保留到昨天为止的连续进度；断签或到本轮活动起点即止
+  let cursor = (counts.get(today) || 0) > 0 ? today : today - 1
+  let days = 0
+  while (cursor >= startDay && (counts.get(cursor) || 0) > 0) { days++; cursor-- }
+  return days
+}

@@ -1,11 +1,15 @@
-export const defaultSound = { enabled: true, volume: 70 }
+export const defaultSound = { enabled: true, volume: 70, vibration: true }
 
 /** @param {unknown} value */
 export function readSound(value) {
   const saved = value && typeof value === 'object' ? /** @type {Partial<typeof defaultSound>} */ (value) : {}
   const volume = typeof saved.volume === 'number' && Number.isFinite(saved.volume)
     ? Math.round(Math.max(0, Math.min(100, saved.volume))) : defaultSound.volume
-  return { enabled: typeof saved.enabled === 'boolean' ? saved.enabled : defaultSound.enabled, volume }
+  return {
+    enabled: typeof saved.enabled === 'boolean' ? saved.enabled : defaultSound.enabled,
+    volume,
+    vibration: typeof saved.vibration === 'boolean' ? saved.vibration : defaultSound.vibration,
+  }
 }
 
 /** @param {AudioContext} context */

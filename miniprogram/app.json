@@ -3,9 +3,9 @@
   "window": {
     "navigationStyle": "custom",
     "navigationBarTitleText": "提肛大作战",
-    "navigationBarBackgroundColor": "#faf2ed",
+    "navigationBarBackgroundColor": "#fff5df",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#faf2ed"
+    "backgroundColor": "#fff5df"
   },
   "style": "v2"
 }

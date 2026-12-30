@@ -29,6 +29,10 @@ const STORAGE_BUCKET = process.env.APP_STORAGE_BUCKET || 'default';
 
 const MAX_ROUNDS_PER_DAY = 50;
 const MAX_TRAIN_MS = 90 * 1000; // single track is 60s; allow 1.5x
+const REMINDER_TEMPLATE_ID = process.env.APP_REMINDER_TEMPLATE_ID || 'hU4CvfH4_4nj0rOvc6QzFkljH1BoFM52mlOn8sYVvqU';
+const REMINDER_PAGE = 'pages/home/index';
+// 订阅消息点击后打开的小程序版本：developer 开发版 / trial 体验版 / formal 正式版
+const MP_STATE = process.env.APP_MP_STATE || 'developer';
 
 /**
  * mini-rhythm 云函数
@@ -37,11 +41,24 @@ const MAX_TRAIN_MS = 90 * 1000; // single track is 60s; allow 1.5x
  *   - getProfile   {}                      拉自己的资料
  *   - submitRound  { roundId, day, trainMs, finishedAt } 上报一次打卡（幂等）
  *   - getMyStats   {}                      我的打卡汇总
+ *   - getUnlocks   {}                      我的永久解锁曲目与 7 天活动进度（跨设备权威）
+ *   - claimTrack   { num, claimId }         连续打卡满 7 天指定 1 首永久免费（服务端校验，幂等）
  *   - board        { rank }                排行榜（预留，本期不开放入口）
+ *   - saveReminder / cancelReminder / cancelAllReminders  一次性订阅提醒
+ *   - 定时触发器（event.Type === 'Timer'）：发送到点的订阅消息
  */
 exports.main = async (event, context) => {
   const { OPENID } = cloud.getWXContext();
   const { action } = event || {};
+  // 定时触发器：没有 OPENID
+  if (event && event.Type === 'Timer' && !OPENID) {
+    try {
+      return { code: 0, data: await sendDueReminders() };
+    } catch (err) {
+      console.error('reminder tick error', err && err.message);
+      return { code: 500, message: (err && err.message) || 'reminder tick error' };
+    }
+  }
   if (!OPENID) return { code: 401, message: 'unauthenticated' };
 
   try {
@@ -51,7 +68,12 @@ exports.main = async (event, context) => {
       case 'getAvatarUrl': return await getAvatarUrl(OPENID);
       case 'submitRound': return await submitRound(OPENID, event);
       case 'getMyStats': return await getMyStats(OPENID);
+      case 'getUnlocks': return await getUnlocks(OPENID);
+      case 'claimTrack': return await claimTrack(OPENID, event);
       case 'board': return await board(event);
+      case 'saveReminder': return await saveReminder(OPENID, event);
+      case 'cancelReminder': return await cancelReminder(OPENID, event);
+      case 'cancelAllReminders': return await cancelAllReminders(OPENID);
       default: return { code: 400, message: 'unknown action' };
     }
   } catch (err) {
@@ -124,7 +146,7 @@ async function getAvatarUrl(openid) {
 
 
 /**
- * 上报一次训练完成 —— 按天聚合，一天一条记录。
+ * 上报一次作战完成 —— 按天聚合，一天一条记录。
  * 集合 daily: { openid, day, rounds, trainMs, firstAt, lastAt, updatedAt }
  * 幂等键 = day：同一天重复上报会累加，因此客户端需带 roundId 做去重。
  */
@@ -168,7 +190,7 @@ async function submitRound(openid, { roundId, day, trainMs, finishedAt }) {
       openid,
       day: today,                        // 北京时间日序
       rounds: 1,                         // 当天完成次数
-      trainMs: ms,                       // 当天累计训练时长
+      trainMs: ms,                       // 当天累计作战时长
       firstAt: Number(finishedAt) || Date.now(),
       lastAt: Number(finishedAt) || Date.now(),
       roundIds: [rid],                   // 已处理的 roundId（幂等用，保留最近 50 个）
@@ -188,8 +210,211 @@ async function getMyStats(openid) {
   return { code: 0, data: { byDay, total: res.data.length } };
 }
 
+/* ============ 连续打卡奖励：永久解锁曲目（按 openid，跨设备有效） ============ */
+
+const STREAK_GOAL = 7;
+const TRACK_NUM = /^(0[1-9]|1[0-2])$/;
+
+/** users 文档里的奖励字段：unlockedTracks / streakCycleStart */
+function unlockFields(doc) {
+  return {
+    permanentNums: Array.isArray(doc && doc.unlockedTracks)
+      ? doc.unlockedTracks.filter(n => TRACK_NUM.test(String(n))).map(String) : [],
+    cycleStart: Number.isInteger(doc && doc.streakCycleStart) ? doc.streakCycleStart : 0,
+  };
+}
+
+/** 服务端复核连续打卡天数：以 daily 集合为准，且不能越过本轮活动起点 */
+async function streakSince(openid, startDay = 0) {
+  const res = await db.collection('daily').where({ openid }).limit(400).get();
+  const days = new Set(res.data.filter(item => (item.rounds || 0) > 0).map(item => item.day));
+  let day = checkInDay();
+  if (!days.has(day)) day -= 1;
+  let count = 0;
+  while (day >= startDay && days.has(day)) { count += 1; day -= 1; }
+  return count;
+}
+
+async function unlockSnapshot(openid, user) {
+  const u = user || await ensureUser(openid);
+  const fields = unlockFields(u.doc);
+  return { ...fields, id: u.id, doc: u.doc,
+    streak: await streakSince(openid, fields.cycleStart) };
+}
+
+async function getUnlocks(openid) {
+  const s = await unlockSnapshot(openid);
+  return { code: 0, data: {
+    permanentNums: s.permanentNums, cycleStart: s.cycleStart, streak: s.streak,
+  } };
+}
+
+/**
+ * 指定一首曲目永久免费。服务端校验连续 7 天，领取后把活动起点重置为当天，
+ * 因此一轮只能领一次；claimId 保证网络重试幂等。
+ */
+async function claimTrack(openid, { num, claimId }) {
+  const n = String(num || '');
+  const cid = String(claimId || '').slice(0, 64);
+  if (!TRACK_NUM.test(n)) return { code: 400, message: 'invalid track' };
+  if (!cid) return { code: 400, message: 'claimId required' };
+
+  const u = await ensureUser(openid);
+  const fields = unlockFields(u.doc);
+  const done = () => ({ code: 0, data: {
+    permanentNums: fields.permanentNums, cycleStart: fields.cycleStart, duplicated: true,
+  } });
+  // 幂等重放或已解锁过的曲目，直接返回成功，客户端队列不会卡住
+  if ((u.doc && u.doc.lastClaimId === cid) || fields.permanentNums.includes(n)) return done();
+
+  const streak = await streakSince(openid, fields.cycleStart);
+  if (streak < STREAK_GOAL) return { code: 403, message: 'streak not reached' };
+
+  const today = checkInDay();
+  const nextNums = fields.permanentNums.concat(n);
+  const patch = {
+    unlockedTracks: nextNums,
+    streakCycleStart: today,
+    lastClaimId: cid,
+    lastClaimAt: db.serverDate(),
+    updatedAt: db.serverDate(),
+  };
+  if (u.id) await db.collection('users').doc(u.id).update({ data: patch });
+  else await db.collection('users').add({ data: { openid, ...patch } });
+  return { code: 0, data: {
+    permanentNums: nextNums, cycleStart: today,
+    streak: await streakSince(openid, today),
+  } };
+}
+
 async function board({ rank }) {
   // 预留：rank 0=日 1=周 2=月 3=连续。本期榜单入口隐藏，先返回空。
   return { code: 0, data: { rows: [] } };
 }
+
+/* ================= 一次性订阅提醒 ================= */
+
+let remindersReady = false;
+async function ensureRemindersCollection() {
+  if (remindersReady) return;
+  try { await db.createCollection('reminders'); } catch (err) { /* 已存在时忽略 */ }
+  remindersReady = true;
+}
+
+const pad2 = value => String(value).padStart(2, '0');
+function formatReminderTime(ts) {
+  const d = new Date(ts + 28800000);
+  return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+/** 连续打卡天数（截至今天，今天没打卡则从昨天往前数） */
+async function streakOf(openid) {
+  const res = await db.collection('daily').where({ openid }).limit(400).get();
+  const days = new Set(res.data.filter(item => (item.rounds || 0) > 0).map(item => item.day));
+  let day = checkInDay();
+  if (!days.has(day)) day -= 1;
+  let count = 0;
+  while (days.has(day)) { count += 1; day -= 1; }
+  return count;
+}
+
+/**
+ * 保存一条一次性订阅提醒。
+ * 同一天最多保留 3 条待发（前端也限制）。
+ */
+async function saveReminder(openid, { day, time, remindAt }) {
+  const dayNum = Number(day);
+  const at = Number(remindAt);
+  if (!Number.isInteger(dayNum)) return { code: 400, message: 'day required' };
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(time || ''))) return { code: 400, message: 'time required' };
+  if (!Number.isFinite(at) || at <= Date.now() + 30000) return { code: 400, message: 'remindAt must be in the future' };
+
+  await ensureRemindersCollection();
+  const countRes = await db.collection('reminders').where({ openid, day: dayNum, status: 'pending' }).count();
+  if (countRes.total >= 3) return { code: 429, message: '每天最多保留 3 条待发提醒' };
+
+  const added = await db.collection('reminders').add({
+    data: {
+      openid,
+      day: dayNum,
+      time: String(time),
+      remindAt: at,
+      status: 'pending',
+      createdAt: db.serverDate(),
+      updatedAt: db.serverDate(),
+    },
+  });
+  return { code: 0, data: { id: added._id || added.id } };
+}
+
+async function cancelReminder(openid, { id }) {
+  if (!id) return { code: 400, message: 'id required' };
+  await ensureRemindersCollection();
+  const res = await db.collection('reminders').where({ _id: id, openid, status: 'pending' }).update({
+    data: { status: 'cancelled', updatedAt: db.serverDate() },
+  });
+  return { code: 0, data: { updated: res && res.stats && res.stats.updated || 0 } };
+}
+
+async function cancelAllReminders(openid) {
+  await ensureRemindersCollection();
+  const res = await db.collection('reminders').where({ openid, status: 'pending' }).update({
+    data: { status: 'cancelled', updatedAt: db.serverDate() },
+  });
+  return { code: 0, data: { updated: res && res.stats && res.stats.updated || 0 } };
+}
+
+/** 定时触发器：发送到点的订阅消息 */
+async function sendDueReminders() {
+  await ensureRemindersCollection();
+  const now = Date.now();
+  const due = await db.collection('reminders').where({ status: 'pending', remindAt: _.lte(now + 30000) }).limit(50).get();
+  const result = { due: due.data.length, sent: 0, failed: 0, skipped: 0 };
+
+  for (const item of due.data) {
+    const id = item._id || item.id;
+    // 超过 20 分钟的旧提醒不再补发
+    if (item.remindAt < now - 20 * 60 * 1000) {
+      await db.collection('reminders').doc(id).update({ data: { status: 'expired', updatedAt: db.serverDate() } });
+      result.skipped += 1;
+      continue;
+    }
+    try {
+      // 当天已经练过并同步，就不再打扰
+      const done = await db.collection('daily').where({ openid: item.openid, day: item.day }).limit(1).get();
+      if (done.data.length && (done.data[0].rounds || 0) > 0) {
+        await db.collection('reminders').doc(id).update({ data: { status: 'skipped', updatedAt: db.serverDate() } });
+        result.skipped += 1;
+        continue;
+      }
+      const streak = await streakOf(item.openid);
+      await cloud.openapi.subscribeMessage.send({
+        touser: item.openid,
+        templateId: REMINDER_TEMPLATE_ID,
+        page: REMINDER_PAGE,
+        data: {
+          thing1: { value: '提肛大作战' },
+          time2: { value: formatReminderTime(item.remindAt) },
+          number18: { value: String(streak) },
+        },
+        miniprogramState: MP_STATE,
+      });
+      await db.collection('reminders').doc(id).update({ data: { status: 'sent', sentAt: db.serverDate() } });
+      result.sent += 1;
+    } catch (err) {
+      result.failed += 1;
+      await db.collection('reminders').doc(id).update({
+        data: {
+          status: 'failed',
+          error: String((err && err.message) || err).slice(0, 200),
+          errCode: (err && (err.errCode || err.errcode)) || 0,
+          updatedAt: db.serverDate(),
+        },
+      });
+      console.error('send reminder failed', id, err && err.message, err && err.errCode);
+    }
+  }
+  return result;
+}
+
 

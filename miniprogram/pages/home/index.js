@@ -1,12 +1,13 @@
 import { actions, tracks, chart, cue, cuePulse, visibleNotes, sparkAngles, mixVersion, previewNotes } from './rhythm'
+import { trackFileIds } from './playlist'
 import { createPracticeClock, restorePractice, splitPractice } from './practice'
 import { readThemeMode, resolveTheme, themeModes } from './theme'
 import { createCueSound, defaultSound, readSound } from './sound'
-import { calendarModes, checkInCalendar, checkInDay, countCheckIns, monthOffset, restoreDailyPractice, weekLabels } from './calendar'
+import { calendarModes, checkInCalendar, checkInDay, countCheckIns, monthOffset, restoreDailyPractice, streakDays, STREAK_GOAL, weekLabels } from './calendar'
 import { personalScores, rankCategories, sampleBoard } from './leaderboard'
 import { defaultProfile, isLoggedIn, nicknameLimit, readProfile } from './profile'
-import { defaultReminder, nextReminder, readReminder, reminderDue } from './reminder'
-const { envId, storageBucket } = require('../../config')
+import { defaultReminder, nextReminder, readReminder, reminderDue, reminderAt, reminderDayLabel, reminderPresets } from './reminder'
+const { envId, storageBucket, bucketId, reminderTemplateId, rewardedAdUnitId } = require('../../config')
 const cloudEnabled = Boolean(envId) && typeof wx !== 'undefined' && wx.cloud
 // 调用云函数：cloudEnabled 为 false 时返回 null（离线模式）
 const callCloud = (action, data = {}) => new Promise((resolve, reject) => {
@@ -31,6 +32,25 @@ const themeKey = 'peach-rhythm-theme'
 const soundKey = 'peach-rhythm-cue-sound'
 const profileKey = 'peach-rhythm-profile'
 const reminderKey = 'peach-rhythm-training-reminder'
+const unlockKey = 'peach-rhythm-unlocked-tracks'
+const streakKey = 'peach-rhythm-streak-reward'
+const claimsKey = 'peach-rhythm-pending-claims'
+// 连续打卡奖励：{ cycleStart: 本轮起点日序, permanentNums: 已永久解锁的曲目编号 }
+const readClaims = () => {
+  try {
+    const saved = wx.getStorageSync(claimsKey)
+    return Array.isArray(saved) ? saved : []
+  } catch { return [] }
+}
+const readStreak = () => {
+  try {
+    const saved = wx.getStorageSync(streakKey)
+    return {
+      cycleStart: Number.isInteger(saved?.cycleStart) ? saved.cycleStart : 0,
+      permanentNums: Array.isArray(saved?.permanentNums) ? saved.permanentNums : [],
+    }
+  } catch { return { cycleStart: 0, permanentNums: [] } }
+}
 const uid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
   const n = Math.floor(Math.random() * 16)
   return (c === 'x' ? n : (n & 3) | 8).toString(16)
@@ -38,22 +58,96 @@ const uid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
 const initial = {
   status: 'ready', phase: '准备', hint: '跟着节奏轻夹、放松，不用点屏幕。',
   clock: '00:00', progress: 0, lane: -1, notes: previewNotes, remaining: '', actionProgress: 0,
-  pulses: [], sheetOpen: false,
+  pulses: [], combo: 0, comboBursts: [], holdSparks: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg, i) => ({ deg, delay: (i * 0.055).toFixed(2) })), sheetOpen: false,
+  section: '', prep: '', feedback: '',
+}
+const clockText = seconds => {
+  const { minutes, seconds: rest } = splitPractice(Math.floor(Math.max(0, seconds)))
+  return `${String(minutes).padStart(2, '0')}:${rest}`
+}
+// 歌单分类：免费最前，难度与免费可重叠，最后是全部
+const sheetCats = [
+  { id: 'free', name: '免费' },
+  { id: 'low', name: '低难度' },
+  { id: 'medium', name: '中难度' },
+  { id: 'high', name: '高难度' },
+  { id: 'all', name: '全部' },
+]
+// 每日轮换：按北京时间日序从 daily 池挑当天免费的那几首
+const DAILY_FREE_COUNT = 1
+const dailyPool = tracks.filter(t => t.unlock === 'daily')
+const todayFreeNums = day => dailyPool.length
+  ? Array.from({ length: Math.min(DAILY_FREE_COUNT, dailyPool.length) },
+      (_, i) => dailyPool[(day + i) % dailyPool.length].num)
+  : []
+// 解锁记录按曲目编号存，跨日自动失效；看一次视频只解锁点的那一首
+const readUnlocked = day => {
+  try {
+    const saved = wx.getStorageSync(unlockKey)
+    return saved && saved.day === day && Array.isArray(saved.nums) ? saved.nums : []
+  } catch { return [] }
+}
+const unlockState = () => {
+  const day = checkInDay()
+  return { day, unlockedNums: readUnlocked(day), freeNums: todayFreeNums(day),
+    permanentNums: readStreak().permanentNums }
+}
+const canPlay = (track, state) =>
+  track.unlock === 'free' || state.freeNums.includes(track.num) ||
+  state.unlockedNums.includes(track.num) || (state.permanentNums || []).includes(track.num)
+// 常驻免费 > 永久免费 > 今日轮换免费 > 已解锁单曲 > 其他轮换 > 需解锁
+const sheetRank = (item, state) =>
+  item.unlock === 'free' ? 0 : (state.permanentNums || []).includes(item.num) ? 1
+    : state.freeNums.includes(item.num) ? 2 : state.unlockedNums.includes(item.num) ? 3
+      : item.unlock === 'daily' ? 4 : 5
+const sheetTracksFor = (cat, state = { freeNums: [], unlockedNums: [], permanentNums: [] }) => tracks
+  .map((item, index) => {
+    const isFree = item.unlock === 'free'
+    const isPermanent = (state.permanentNums || []).includes(item.num)
+    const isToday = state.freeNums.includes(item.num)
+    const isUnlocked = state.unlockedNums.includes(item.num)
+    const key = isFree ? 'free' : isPermanent ? 'permanent' : isToday ? 'today'
+      : isUnlocked ? 'unlocked' : 'locked'
+    const stateLabel = isFree ? '常驻免费' : isPermanent ? '永久免费'
+      : isToday ? '今日免费 · 轮换' : isUnlocked ? '今日已解锁' : '看视频解锁'
+    return { ...item, index, state: key, stateLabel }
+  })
+  .filter(item => cat === 'all' ||
+    (cat === 'free' ? item.unlock === 'free' || state.freeNums.includes(item.num) ||
+      (state.permanentNums || []).includes(item.num) : item.difficulty === cat))
+  .sort((a, b) => sheetRank(a, state) - sheetRank(b, state))
+
+const burstWords = ['漂亮', '冲呀', '稳住', '连击', '火力', '好样']
+const burstSlots = ['left', 'mid', 'right']
+let burstSeq = 0
+function makeBurst(combo) {
+  return {
+    id: ++burstSeq,
+    combo,
+    slot: burstSlots[Math.floor(Math.random() * burstSlots.length)],
+    style: 1 + Math.floor(Math.random() * 4),
+    word: burstWords[Math.floor(Math.random() * burstWords.length)],
+  }
 }
 
 Page({
   data: {
     ...initial, tracks, actions, track: 0, tab: 0, rank: 0, muted: false,
+    totalClock: clockText(tracks[0].duration),
+    sheetCats, sheetCat: 'free', sheetTracks: [], unlockedCount: 0, sheetFoot: '',
+    streakLabel: '', streakReady: false,
     statusBarHeight: 20, navHeight: 44, safeBottom: 0, trainingHeight: 600,
     theme: 'night', themeMode: 'auto', themeModes, sound: defaultSound,
-    reminder: defaultReminder, trainingDue: false, calendarAvailable: false, reminderMessage: '', addingReminderCalendar: false, calendarHelpOpen: false,
+    reminder: defaultReminder, trainingDue: false, calendarAvailable: false, reminderMessage: '', addingReminderCalendar: false,
+    reminderSummary: '', reminderChip: '', reminderSheet: false, reminderDay: 0, reminderDraftTime: '20:30',
+    reminderPresets, reminderSheetMessage: '', reminderSubscribing: false, reminderPending: [],
     profile: defaultProfile, profileDraft: defaultProfile, profileFileId: '', nicknameLimit, profileMessage: '', editingProfile: false,
     loginOpen: false,
     online: cloudEnabled, syncLabel: '', board: [],
     calendarModes, weekLabels, calendarMode: 'month', calendarOffset: 0, calendarUnit: '月',
     calendarSelected: null, calendar: { period: '', checkedDays: 0, rounds: 0, cells: [], duration: splitPractice(0) },
     todayCount: 0, personalScore: 0, rankCategories, sampleRows: sampleBoard(0),
-    tabs: [{ name: '训练', icon: 'wave' }, { name: '打卡', icon: 'calendar' }, { name: '榜单', icon: 'trophy', hidden: true }, { name: '设置', icon: 'settings' }],
+    tabs: [{ name: '作战', icon: 'wave' }, { name: '打卡', icon: 'calendar' }, { name: '榜单', icon: 'trophy', hidden: true }, { name: '设置', icon: 'settings' }],
   },
   onLoad() {
     try {
@@ -80,20 +174,23 @@ Page({
     this.logs = wx.getStorageSync('peach-rhythm-log') || []
     this.dailyPractice = restoreDailyPractice(wx.getStorageSync(dailyKey), countCheckIns(this.logs.map(log => log.day)))
     // 本机每日次数（与云端 daily 表同口径）
-    this.dailyCounts = wx.getStorageSync(countsKey) || countCheckIns(this.logs.map(log => log.day))
+    // dailyCounts 一律用普通对象（countCheckIns 返回的是 Map，后面按对象读写）
+    this.dailyCounts = wx.getStorageSync(countsKey) || Object.fromEntries(countCheckIns(this.logs.map(log => log.day)))
     this.savedPractice = restorePractice(wx.getStorageSync(practiceKey), this.logs.length)
     this.practiceClock = createPracticeClock(this.savedPractice)
     this.device = wx.getStorageSync('peach-rhythm-device') || uid()
     wx.setStorageSync('peach-rhythm-device', this.device)
     this.refresh()
+    this.refreshUnlock()
   },
   onShow() {
+    this.refreshUnlock()
     this.refreshTheme()
     this.refreshReminder()
     clearInterval(this.themeTimer)
     this.themeTimer = setInterval(() => {
       this.refreshTheme()
-      if (this.logs && this.calendarDay !== checkInDay()) this.refresh()
+      if (this.logs && this.calendarDay !== checkInDay()) { this.refresh(); this.refreshUnlock() }
       this.refreshReminder()
     }, 1000)
     if (this.logs) { this.refresh(); this.sync() }
@@ -144,7 +241,21 @@ Page({
   },
   refreshReminder() {
     const trainingDue = !this.data.todayCount && reminderDue(this.data.reminder)
-    if (this.data.trainingDue !== trainingDue) this.setData({ trainingDue })
+    const now = Date.now()
+    const today = checkInDay()
+    const pending = (this.data.reminder.subscriptions || []).slice().sort((a, b) => a.remindAt - b.remindAt)
+    const upcoming = pending.filter(item => item.remindAt > now)
+    const summary = pending.length
+      ? (upcoming.length
+        ? `待发提醒：${upcoming.map(item => reminderDayLabel(item.day, item.time, today)).join('、')}`
+        : '待发提醒已过期，可重新订阅')
+      : ''
+    const chip = upcoming.length ? reminderDayLabel(upcoming[0].day, upcoming[0].time, today) : ''
+    const patch = {}
+    if (this.data.trainingDue !== trainingDue) patch.trainingDue = trainingDue
+    if (this.data.reminderSummary !== summary) patch.reminderSummary = summary
+    if (this.data.reminderChip !== chip) patch.reminderChip = chip
+    if (Object.keys(patch).length) this.setData(patch)
   },
   saveReminder(next) {
     const reminder = readReminder(next)
@@ -155,22 +266,157 @@ Page({
     this.setData({ reminder, reminderMessage: '' })
     this.refreshReminder()
   },
-  toggleReminder() { this.saveReminder({ ...this.data.reminder, enabled: !this.data.reminder.enabled }) },
-  changeReminderTime(event) { this.saveReminder({ ...this.data.reminder, time: event.detail.value }) },
-  openReminder() { this.selectTab(3, '#reminder-settings') },
-  toggleCalendarHelp() { this.setData({ calendarHelpOpen: !this.data.calendarHelpOpen }) },
+  toggleReminder() {
+    if (!this.data.reminder.enabled) {
+      // 开启前先让用户选时间并订阅（或添加手机日历）
+      this.openReminderSheet()
+      return
+    }
+    // 关闭：取消云端待发提醒
+    callCloud('cancelAllReminders').catch(() => null)
+    const reminder = readReminder({ ...this.data.reminder, enabled: false, subscriptions: [] })
+    this.saveReminder(reminder)
+    this.setData({ reminderMessage: '已关闭每日作战提醒，待发提醒已取消。' })
+  },
+  openReminder() { this.openReminderSheet() },
+  openReminderSheet() {
+    const today = checkInDay()
+    const now = Date.now()
+    const pending = (this.data.reminder.subscriptions || []).filter(item => item.remindAt > now).sort((a, b) => a.remindAt - b.remindAt)
+    let day = 0
+    let time = this.data.reminder.time
+    if (pending.length) {
+      day = Math.max(0, Math.min(1, pending[0].day - today))
+      time = pending[0].time
+    } else if (reminderAt(today, time) <= now + 60000) {
+      day = 1
+    }
+    this.setData({
+      reminderSheet: true,
+      reminderDay: day,
+      reminderDraftTime: time,
+      reminderSheetMessage: '',
+      reminderSubscribing: false,
+      reminderPending: pending.map(item => ({ ...item, label: reminderDayLabel(item.day, item.time, today) })),
+    })
+  },
+  closeReminderSheet() {
+    this.setData({ reminderSheet: false, reminderSheetMessage: '' })
+  },
+  chooseReminderDay(event) {
+    this.setData({ reminderDay: Number(event.currentTarget.dataset.day), reminderSheetMessage: '' })
+  },
+  pickReminderPreset(event) {
+    this.setData({ reminderDraftTime: event.currentTarget.dataset.time, reminderSheetMessage: '' })
+  },
+  chooseReminderTime(event) {
+    this.setData({ reminderDraftTime: event.detail.value, reminderSheetMessage: '' })
+  },
+  reminderDraftTarget() {
+    const day = checkInDay() + Number(this.data.reminderDay || 0)
+    const time = this.data.reminderDraftTime
+    return { day, time, remindAt: reminderAt(day, time) }
+  },
+  subscribeReminder() {
+    if (this.data.reminderSubscribing) return
+    const { day, time, remindAt } = this.reminderDraftTarget()
+    if (remindAt <= Date.now() + 60000) {
+      this.setData({ reminderSheetMessage: '这个时间已经过了，换一个时间或选明天。' })
+      return
+    }
+    const pending = (this.data.reminder.subscriptions || []).filter(item => item.day === day && item.remindAt > Date.now())
+    if (pending.length >= 3) {
+      this.setData({ reminderSheetMessage: '这一天已经保留 3 条待发提醒了。' })
+      return
+    }
+    if (!cloudEnabled || !reminderTemplateId || typeof wx.requestSubscribeMessage !== 'function') {
+      this.setData({ reminderSheetMessage: '当前环境无法订阅微信提醒，可改用手机日历。' })
+      return
+    }
+    this.setData({ reminderSubscribing: true, reminderSheetMessage: '' })
+    wx.requestSubscribeMessage({
+      tmplIds: [reminderTemplateId],
+      success: res => {
+        if (res[reminderTemplateId] !== 'accept') {
+          this.setData({ reminderSubscribing: false, reminderSheetMessage: '未允许订阅消息，可改用手机日历提醒。' })
+          return
+        }
+        callCloud('saveReminder', { day, time, remindAt })
+          .then(data => {
+            const id = data && data.id
+            if (!id) throw new Error('保存提醒失败')
+            const reminder = readReminder({
+              ...this.data.reminder,
+              enabled: true,
+              time,
+              subscriptions: [...(this.data.reminder.subscriptions || []), { id, day, time, remindAt }],
+            })
+            this.saveReminder(reminder)
+            this.setData({
+              reminderSubscribing: false,
+              reminderSheetMessage: `已订阅 ${reminderDayLabel(day, time)} 的微信提醒。`,
+              reminderPending: reminder.subscriptions
+                .filter(item => item.remindAt > Date.now())
+                .sort((a, b) => a.remindAt - b.remindAt)
+                .map(item => ({ ...item, label: reminderDayLabel(item.day, item.time) })),
+            })
+            this.refreshReminder()
+          })
+          .catch(err => {
+            this.setData({ reminderSubscribing: false, reminderSheetMessage: `订阅失败：${(err && err.message) || err}` })
+          })
+      },
+      fail: err => {
+        this.setData({ reminderSubscribing: false, reminderSheetMessage: `订阅失败：${(err && err.errMsg) || err}` })
+      },
+    })
+  },
+  cancelReminder(event) {
+    const id = event.currentTarget.dataset.id
+    if (!id) return
+    callCloud('cancelReminder', { id })
+      .then(() => {
+        const reminder = readReminder({ ...this.data.reminder, subscriptions: (this.data.reminder.subscriptions || []).filter(item => item.id !== id) })
+        this.saveReminder(reminder)
+        this.setData({
+          reminderSheetMessage: '已取消这条提醒。',
+          reminderPending: reminder.subscriptions
+            .filter(item => item.remindAt > Date.now())
+            .sort((a, b) => a.remindAt - b.remindAt)
+            .map(item => ({ ...item, label: reminderDayLabel(item.day, item.time) })),
+        })
+      })
+      .catch(err => this.setData({ reminderSheetMessage: `取消失败：${(err && err.message) || err}` }))
+  },
   addReminderCalendar() {
-    const { reminder, calendarAvailable, addingReminderCalendar } = this.data
-    if (!reminder.enabled || !calendarAvailable || addingReminderCalendar) return
-    const startTime = Math.floor(nextReminder(reminder.time).getTime() / 1000)
+    const { calendarAvailable, addingReminderCalendar } = this.data
+    if (!calendarAvailable || addingReminderCalendar) return
+    // 弹窗内按选中的时间添加，否则用已保存的提醒时间
+    const time = this.data.reminderSheet ? this.data.reminderDraftTime : this.data.reminder.time
+    const startTime = Math.floor(nextReminder(time).getTime() / 1000)
     this.setData({ addingReminderCalendar: true, reminderMessage: '' })
     wx.addPhoneRepeatCalendar({
-      title: '每日训练提醒', startTime, endTime: startTime + 60,
+      title: '每日作战提醒', startTime, endTime: startTime + 60,
       repeatInterval: 'day', alarm: true, alarmOffset: 0,
-      success: () => this.setData({ reminderMessage: `已添加每天 ${reminder.time} 的日历提醒。` }),
-      fail: () => this.setData({ reminderMessage: '未添加日历提醒，请检查权限后重试。' }),
+      success: () => {
+        const updated = readReminder({ ...this.data.reminder, enabled: true, time, calendarAdded: true, calendarTime: time })
+        this.saveReminder(updated)
+        this.setData({
+          reminderMessage: `已添加每天 ${time} 的手机日历提醒。`,
+          reminderSheetMessage: `已添加每天 ${time} 的手机日历提醒。`,
+        })
+      },
+      fail: () => this.setData({ reminderMessage: '未添加日历提醒，请检查权限后重试。', reminderSheetMessage: '未添加日历提醒，请检查日历权限后重试。' }),
       complete: () => this.setData({ addingReminderCalendar: false }),
     })
+  },
+  // 未登录时资料卡与铅笔都弹「登录提肛大作战」；登录后仍是原来的资料编辑
+  onProfileTap() {
+    if (!isLoggedIn(this.data.profile)) return this.openLogin()
+    return this.toggleProfileEditor()
+  },
+  onProfileBannerTap() {
+    if (!isLoggedIn(this.data.profile)) this.openLogin()
   },
   toggleProfileEditor() {
     this.setData({ editingProfile: !this.data.editingProfile, profileDraft: { ...this.data.profile }, profileMessage: '' })
@@ -277,6 +523,7 @@ Page({
     try { wx.setStorageSync(soundKey, sound) } catch {}
   },
   toggleCueSound() { this.saveSound({ ...this.data.sound, enabled: !this.data.sound.enabled }) },
+  toggleVibration() { this.saveSound({ ...this.data.sound, vibration: !this.data.sound.vibration }) },
   // 音量滑块：点击轨道跳转 + 按住拖动连续调节（位置在首次触摸时缓存，拖动中不重复查询）
   setCueVolume(event) {
     if (this.data.sound.enabled === false) return
@@ -359,15 +606,42 @@ Page({
       calendarSelected: day, calendar: this.getCalendar(selected.id, offset, day),
     })
   },
+  // 云端 daily 汇总是权威数据：清缓存/换设备后靠它恢复日历、次数与累计时长
+  async pullStats() {
+    const stats = await callCloud('getMyStats')
+    if (stats && stats.byDay) {
+      let totalMs = 0
+      for (const [dayStr, v] of Object.entries(stats.byDay)) {
+        const day = Number(dayStr)
+        const rounds = (v && v.rounds) || 0
+        const ms = (v && v.trainMs) || 0
+        if (rounds > 0) {
+          // 云端为准：本机时长与次数都覆盖
+          this.dailyPractice[day] = ms
+          this.dailyCounts[day] = rounds
+        }
+        totalMs += ms
+      }
+      wx.setStorageSync(dailyKey, this.dailyPractice)
+      wx.setStorageSync(countsKey, this.dailyCounts)
+      // 本机累计时长被清掉时，用云端各日时长之和恢复（播放中不重建时钟）
+      if (totalMs > 0 && !this.savedPractice && this.data.status !== 'playing') {
+        this.savedPractice = totalMs
+        this.practiceClock = createPracticeClock(totalMs)
+        wx.setStorageSync(practiceKey, totalMs)
+      }
+    }
+    this.remote = stats || null
+    this.refresh()
+    this.refreshUnlock()
+  },
   async sync() {
     if (!cloudEnabled || this.syncing) return
-    // 只上传未同步的；结构版本与云端不一致的也要重传（rounds → daily 迁移）
-    const pending = this.logs.filter(r => !r.synced || r.v !== SYNC_VERSION)
-    // 没有待补传的记录时不必拉全量汇总，省云函数调用
-    if (!pending.length) return
     this.syncing = true
     this.setData({ syncLabel: '同步中…' })
     try {
+      // 只上传未同步的；结构版本与云端不一致的也要重传（rounds → daily 迁移）
+      const pending = this.logs.filter(r => !r.synced || r.v !== SYNC_VERSION)
       // 逐条上报未同步的打卡（云端按天聚合，同一 roundId 只累加一次）
       for (const log of pending) {
         await callCloud('submitRound', {
@@ -380,25 +654,11 @@ Page({
         log.v = SYNC_VERSION
         wx.setStorageSync('peach-rhythm-log', this.logs)
       }
-      // 拉云端汇总（云端是权威：跨设备一致），覆盖本机对应数据
-      const stats = await callCloud('getMyStats')
-      if (stats && stats.byDay) {
-        for (const [dayStr, v] of Object.entries(stats.byDay)) {
-          const day = Number(dayStr)
-          const rounds = (v && v.rounds) || 0
-          const ms = (v && v.trainMs) || 0
-          if (rounds > 0) {
-            // 云端为准：本机时长与次数都覆盖（换设备/清缓存后也能恢复）
-            this.dailyPractice[day] = ms
-            this.dailyCounts[day] = rounds
-          }
-        }
-        wx.setStorageSync(dailyKey, this.dailyPractice)
-        wx.setStorageSync(countsKey, this.dailyCounts)
-      }
-      this.remote = stats || null
+      // 无条件拉汇总：本机一条 pending 都没有时（清缓存/换设备）也必须恢复历史
+      await this.pullStats()
       this.setData({ syncLabel: '已同步 · 点按刷新' })
-      this.refresh()
+      // 打卡已入云端后，再提交待领取的奖励，服务端校验才有完整连续天数
+      await this.syncUnlocks()
     } catch {
       this.setData({ syncLabel: '同步失败 · 点按重试' })
     } finally {
@@ -413,7 +673,7 @@ Page({
     this.cueSound?.stop()
     if (tab !== 0) this.pause()
     if (tab === 1 && this.data.tab !== 1) this.updateCalendar(calendarModes[0], 0)
-    this.setData(tab === 3 ? { tab } : { tab, editingProfile: false, calendarHelpOpen: false }, () => {
+    this.setData(tab === 3 ? { tab } : { tab, editingProfile: false }, () => {
       wx.pageScrollTo(selector ? { selector, offsetTop: -8, duration: 0 } : { scrollTop: 0, duration: 0 })
     })
     if (tab === 2) this.sync()
@@ -427,13 +687,46 @@ Page({
   guide() {
     this.pause()
     wx.showModal({
-      title: '训练指南', showCancel: false, confirmText: '知道了', confirmColor: '#633d99',
-      content: '听到提示音或看到光环亮起，就跟着轻夹。短夹一下后放松；长夹保持到倒计时结束。花瓣随提示收拢，放松时展开。不用触碰屏幕，没有判定或评分。如有不适请停止。',
+      title: '作战指南', showCancel: false, confirmText: '知道了', confirmColor: '#342539',
+      content: '听到提示音或看到中间的「夹」按钮变色，就跟着轻夹。短夹一下后放松；长夹保持到倒计时结束。每次夹拍会累积 COMBO，花瓣随提示收拢、放松时展开；震动可在设置里关闭。不用触碰屏幕，没有判定或评分。如有不适请停止。',
     })
+  },
+  // 连续打卡奖励：用合并后的每日次数（含云端同步）算当前连续段
+  streakState() {
+    const saved = readStreak()
+    const day = checkInDay()
+    const streak = streakDays(this.calendarCounts || new Map(), day, saved.cycleStart)
+    const candidates = tracks.filter(t => t.unlock !== 'free' && !saved.permanentNums.includes(t.num))
+    return { ...saved, day, streak, candidates,
+      ready: streak >= STREAK_GOAL && candidates.length > 0 }
+  },
+  // 当日单曲解锁状态：跨日自动失效，并刷新歌单标签、奖励进度与底部说明
+  refreshUnlock() {
+    const state = unlockState()
+    const list = sheetTracksFor(this.data.sheetCat || 'free', state)
+    const streak = this.streakState()
+    this.setData({
+      unlockedCount: state.unlockedNums.length,
+      sheetTracks: list,
+      streakReady: streak.ready,
+      streakLabel: !streak.candidates.length ? '全部曲目已永久免费'
+        : streak.ready ? `连续打卡 ${STREAK_GOAL} 天达成 · 点锁定曲目选「永久解锁」`
+          : `连续打卡 ${streak.streak}/${STREAK_GOAL} 天 · 满 7 天可指定 1 首永久免费`,
+      sheetFoot: `共 ${list.length} 首 · ` + (state.unlockedNums.length
+        ? `今日已解锁 ${state.unlockedNums.length} 首，明天需重新解锁`
+        : '点「看视频解锁」的曲目，看 1 次视频解锁这一首；免费与今日轮换可直接玩'),
+    })
+    return state
   },
   chooseTrack() {
     this.pause()
+    this.refreshUnlock()
     this.setData({ sheetOpen: true })
+  },
+  selectSheetCat(event) {
+    const cat = event.currentTarget.dataset.cat
+    if (!sheetCats.some(item => item.id === cat)) return
+    this.setData({ sheetCat: cat, sheetTracks: sheetTracksFor(cat, unlockState()) })
   },
   closeSheet() {
     this.setData({ sheetOpen: false })
@@ -441,11 +734,145 @@ Page({
   noop() {},
   pickTrack(event) {
     const index = Number(event.currentTarget.dataset.index)
-    if (!tracks[index]) return
+    const track = tracks[index]
+    if (!track) return
+    const state = unlockState()
+    if (!canPlay(track, state)) return this.requestUnlock(index)
+    this.applyTrack(index)
+  },
+  applyTrack(index) {
     this.setData({ sheetOpen: false })
     if (index === this.data.track) return
     this.dispose()
-    this.setData({ ...initial, track: index })
+    this.setData({ ...initial, track: index, totalClock: clockText(tracks[index].duration) })
+  },
+  // 点需解锁的曲目：看一次激励视频，只解锁这一首（当天有效）
+  requestUnlock(index) {
+    const track = tracks[index]
+    if (!track) return
+    this.pendingUnlockIndex = index
+    if (unlockState().unlockedNums.includes(track.num)) return this.applyTrack(index)
+    // 连续打卡奖励可领时，让用户选曲：永久解锁 或 照常看视频
+    if (this.streakState().ready) {
+      return wx.showActionSheet({
+        itemList: ['用 7 天打卡奖励永久解锁', rewardedAdUnitId ? '看视频解锁今日' : '模拟解锁今日', '暂不'],
+        success: res => {
+          if (res.tapIndex === 0) this.grantPermanent(index)
+          else if (res.tapIndex === 1) this.playRewardAd()
+          else this.pendingUnlockIndex = null
+        },
+        fail: () => { this.pendingUnlockIndex = null },
+      })
+    }
+    wx.showModal({
+      title: `解锁《${track.name}》`,
+      content: rewardedAdUnitId
+        ? `看一次视频，今天可反复玩《${track.name}》；其它曲目仍需各自解锁，明天需重新解锁。`
+        : `看一次视频解锁《${track.name}》（当前未配置广告位，用模拟确认代替）；其它曲目仍需各自解锁。`,
+      confirmText: rewardedAdUnitId ? '看视频解锁' : '模拟解锁',
+      cancelText: '暂不',
+      success: res => {
+        if (res.confirm) this.playRewardAd()
+        else this.pendingUnlockIndex = null
+      },
+    })
+  },
+  playRewardAd() {
+    if (!rewardedAdUnitId || !wx.createRewardedVideoAd) return this.grantUnlock(true)
+    if (!this.rewardAd) {
+      this.rewardAd = wx.createRewardedVideoAd({ adUnitId: rewardedAdUnitId })
+      this.rewardAd.onClose(res => { if (res && res.isEnded) this.grantUnlock(false) })
+      this.rewardAd.onError(err => console.error('[ad]', err))
+    }
+    this.rewardAd.show().catch(() =>
+      this.rewardAd.load().then(() => this.rewardAd.show()).catch(() => this.grantUnlock(true)))
+  },
+  grantUnlock(simulated) {
+    const index = this.pendingUnlockIndex
+    this.pendingUnlockIndex = null
+    if (typeof index !== 'number' || !tracks[index]) return
+    const track = tracks[index]
+    const state = unlockState()
+    const nums = state.unlockedNums.includes(track.num)
+      ? state.unlockedNums : [...state.unlockedNums, track.num]
+    try { wx.setStorageSync(unlockKey, { day: state.day, nums }) } catch {}
+    this.refreshUnlock()
+    wx.showToast({ title: simulated ? `模拟解锁《${track.name}》` : `《${track.name}》今日已解锁`, icon: 'none' })
+    this.applyTrack(index)
+  },
+  // 用连续打卡奖励指定一首永久免费，并把 7 天活动重置到今天重新开始
+  async grantPermanent(index) {
+    const track = tracks[index]
+    const streak = this.streakState()
+    this.pendingUnlockIndex = null
+    if (!track || !streak.ready || streak.permanentNums.includes(track.num)) return
+    // 先本机乐观生效，再把领取记录排队提交云端（断网/云函数失败也不白打卡）
+    const claimId = uid()
+    try {
+      wx.setStorageSync(claimsKey, readClaims().concat({ claimId, num: track.num, day: streak.day }))
+      wx.setStorageSync(streakKey, {
+        cycleStart: streak.day,
+        permanentNums: [...streak.permanentNums, track.num],
+      })
+    } catch {}
+    this.refreshUnlock()
+    wx.showToast({ title: `《${track.name}》永久免费 · 新一轮 7 天开启`, icon: 'none' })
+    this.applyTrack(index)
+    await this.sync()
+  },
+  // 重放待提交的领取，服务端按 claimId 幂等；被服务端否决时撤销本机乐观状态
+  async flushClaims() {
+    if (!cloudEnabled || this.flushingClaims) return
+    const claims = readClaims()
+    if (!claims.length) return
+    this.flushingClaims = true
+    try {
+      const remains = []
+      let rejected = []
+      for (const claim of claims) {
+        try {
+          await callCloud('claimTrack', { num: claim.num, claimId: claim.claimId })
+        } catch (err) {
+          if (String(err && err.message) === 'streak not reached') {
+            rejected = claims.slice(claims.indexOf(claim)).map(c => c.num)
+            break
+          }
+          // 网络或服务端临时错误：保留队列，下次自动重试
+          remains.push(...claims.slice(claims.indexOf(claim)))
+          break
+        }
+      }
+      try { wx.setStorageSync(claimsKey, remains) } catch {}
+      if (rejected.length) {
+        const local = readStreak()
+        try {
+          wx.setStorageSync(streakKey, { cycleStart: 0,
+            permanentNums: local.permanentNums.filter(n => !rejected.includes(n)) })
+        } catch {}
+        this.refreshUnlock()
+        wx.showToast({ title: '云端校验未通过，请以云端打卡记录为准', icon: 'none' })
+      }
+    } finally { this.flushingClaims = false }
+  },
+  // 云端 users 文档是永久解锁的权威来源，换设备/清缓存后靠它恢复
+  async pullUnlocks() {
+    if (!cloudEnabled) return
+    const remote = await callCloud('getUnlocks')
+    if (!remote) return
+    const local = readStreak()
+    const merged = Array.from(new Set([...(remote.permanentNums || []), ...local.permanentNums]))
+    try {
+      wx.setStorageSync(streakKey, {
+        cycleStart: Math.max(remote.cycleStart || 0, readClaims().length ? local.cycleStart : 0),
+        permanentNums: merged,
+      })
+    } catch {}
+    this.refreshUnlock()
+  },
+  async syncUnlocks() {
+    if (!cloudEnabled) return
+    try { await this.flushClaims(); await this.pullUnlocks() }
+    catch (err) { console.error('[unlock] sync failed', err) }
   },
   toggleMute() {
     const muted = !this.data.muted
@@ -475,8 +902,8 @@ Page({
     clearInterval(this.timer)
     this.recordPractice(this.audio.currentTime, true)
     this.setData({
-      status: 'paused', phase: '训练暂停', hint: '先放松，准备好后再继续',
-      lane: -1, remaining: '', actionProgress: 0, pulses: [],
+      status: 'paused', phase: '作战暂停', hint: '先放松，准备好后再继续',
+      lane: -1, remaining: '', actionProgress: 0, pulses: [], comboBursts: [],
     })
     if (!alreadyPaused) this.audio.pause()
   },
@@ -488,11 +915,14 @@ Page({
     this.setData({ status: 'loading', hint: '正在加载配乐…' })
     if (this.audio) return this.audio.play()
     const index = this.data.track
+    const track = tracks[index]
     this.lastCue = null
-    this.chart = chart(tracks[index].bpm)
-    this.setData({ ...initial, notes: [], status: 'loading', hint: '正在加载配乐…' })
+    this.chart = chart(track)
+    this.practiceClock.setLimit(track.duration)
+    this.setData({ ...initial, notes: [], status: 'loading', hint: '正在加载配乐…',
+      totalClock: clockText(track.duration) })
     const fs = wx.getFileSystemManager()
-    const path = `${wx.env.USER_DATA_PATH}/peach-rhythm-${mixVersion}-${index}.mp3`
+    const path = `${wx.env.USER_DATA_PATH}/peach-rhythm-${mixVersion}-${track.num || index}.mp3`
     const audio = wx.createInnerAudioContext()
     this.audio = audio
     audio.volume = this.data.muted ? 0 : 1
@@ -508,51 +938,95 @@ Page({
     audio.onPause(() => { if (this.audio === audio && this.data.status === 'playing') this.pause(true) })
     audio.onEnded(() => { if (this.audio === audio && this.data.status === 'playing') this.finish() })
     audio.onError(() => { if (this.audio === audio) this.audioFailed() })
-    try {
-      try { fs.accessSync(path) } catch {
-        fs.writeFileSync(path, fs.readFileSync(`assets/track${index}.mp3`))
+    const play = src => { audio.src = src; audio.play() }
+    try { fs.accessSync(path); return play(path) } catch {}
+    // 曲目音频放云存储：首次下载 ~400KB 后缓存到本地，之后离线也能播
+    const cloudPath = `${storageBucket}/${track.cloudPath}`
+    // 微信云开发标准 fileID 形如 cloud://<env>.<bucketId>/default/tracks/01.mp3
+    const candidates = trackFileIds[track.num] ? [trackFileIds[track.num]] : cloudEnabled
+      ? [...(bucketId ? [`cloud://${envId}.${bucketId}/${cloudPath}`] : []),
+         `cloud://${envId}/${cloudPath}`]
+      : []
+    const onDownloaded = res => {
+      if (this.audio !== audio) return
+      try { fs.copyFileSync(res.tempFilePath, path) } catch {}
+      play(res.tempFilePath)
+    }
+    const trySource = i => {
+      const source = candidates[i]
+      if (!source) return this.trackNotReady()
+      const onFailed = err => {
+        console.error('[track] download failed', source, err)
+        trySource(i + 1)
       }
-      audio.src = path
-      audio.play()
-    } catch { this.audioFailed() }
+      // 也支持直接填 http 临时链接（云存储控制台「生成临时链接」）
+      if (source.startsWith('http')) {
+        wx.downloadFile({ url: source, success: onDownloaded, fail: onFailed })
+      } else {
+        wx.cloud.downloadFile({ fileID: source, success: onDownloaded, fail: onFailed })
+      }
+    }
+    trySource(0)
   },
   audioFailed() {
     this.reset()
     wx.showToast({ title: '配乐播放失败，请重试', icon: 'none' })
   },
+  trackNotReady() {
+    this.reset()
+    wx.showToast({ title: cloudEnabled ? '云曲目读取失败，请检查桶 RLS 与文件 ID' : '离线模式无法加载云曲目，请先配置云环境',
+      icon: 'none', duration: 3000 })
+  },
   tick() {
     if (!this.audio) return
     const t = this.audio.currentTime
     this.recordPractice(t)
-    const sec = Math.min(59, Math.floor(t))
+    const duration = tracks[this.data.track].duration || 60
     const phase = cue(this.chart, tracks[this.data.track].bpm, t)
-    const beat = cuePulse(this.chart, t)
+    const beat = cuePulse(this.chart.notes, t)
+    const previous = this.data.pulses[0]
+    let pulseUpdate = {}
     if (beat && this.lastCue !== beat.id) {
       this.lastCue = beat.id
       if (this.data.sound.enabled) this.cueSound?.play(beat.lane, this.data.sound.volume)
+      if (this.data.sound.vibration !== false && typeof wx.vibrateShort === 'function') {
+        try { wx.vibrateShort({ type: 'light' }) } catch {}
+      }
+      const nextCombo = this.data.combo + 1
+      pulseUpdate = {
+        pulses: [{ id: beat.id, color: beat.color, sparks: sparkAngles }],
+        combo: nextCombo,
+        comboBursts: [makeBurst(nextCombo)],
+      }
+    } else if (!beat && previous) {
+      pulseUpdate = { pulses: [] }
+    } else if (!beat && this.data.comboBursts.length) {
+      pulseUpdate = { comboBursts: [] }
     }
-    const previous = this.data.pulses[0]
     this.setData({
-      ...phase, notes: visibleNotes(this.chart, t),
-      ...(beat && previous?.id !== beat.id ? { pulses: [{ id: beat.id, color: beat.color, sparks: sparkAngles }] } : !beat && previous ? { pulses: [] } : {}),
-      clock: `00:${String(sec).padStart(2, '0')}`, progress: Math.min(100, t / 0.6),
+      ...phase, notes: visibleNotes(this.chart.notes, t),
+      ...pulseUpdate,
+      clock: clockText(t), progress: Math.min(100, t / duration * 100),
     })
   },
   finish() {
-    this.recordPractice(60, true)
+    const duration = tracks[this.data.track].duration || 60
+    this.recordPractice(duration, true)
     this.dispose()
     const day = checkInDay()
     // 本机当日次数 +1（与云端 daily 表同口径）
     this.dailyCounts[day] = (this.dailyCounts[day] || 0) + 1
     try { wx.setStorageSync(countsKey, this.dailyCounts) } catch {}
-    this.logs.push({ id: uid(), day, ms: 60000, at: Date.now(), synced: false, v: SYNC_VERSION })
+    this.logs.push({ id: uid(), day, ms: Math.round(duration * 1000), at: Date.now(), synced: false, v: SYNC_VERSION })
     wx.setStorageSync('peach-rhythm-log', this.logs)
     this.setData({
-      status: 'done', phase: '训练完成', hint: '本次跟练已打卡。',
-      lane: -1, notes: [], progress: 100, clock: '01:00', pulses: [],
-      remaining: '', actionProgress: 0,
+      status: 'done', phase: '作战完成',
+      hint: this.data.combo ? `本次作战已打卡 · 连击 ${this.data.combo}` : '本次作战已打卡。',
+      lane: -1, notes: [], progress: 100, clock: clockText(duration), pulses: [],
+      remaining: '', actionProgress: 0, section: '', prep: '', feedback: '',
     })
     this.refresh()
+    this.refreshUnlock()
     this.sync()
   },
 })

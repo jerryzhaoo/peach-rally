@@ -9,7 +9,7 @@ export const rankCategories = [
 
 const examples = [
   { name: '小满', scores: [8, 24, 68, 10] },
-  { name: '今天也练', scores: [6, 18, 85, 8] },
+  { name: '今天也战', scores: [6, 18, 85, 8] },
   { name: '向阳日记', scores: [4, 21, 52, 14] },
 ]
 

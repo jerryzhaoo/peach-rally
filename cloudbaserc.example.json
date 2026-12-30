@@ -12,8 +12,17 @@
       "envVariables": {
         "APP_SECRET_ID": "YOUR_TENCENTCLOUD_SECRET_ID",
         "APP_SECRET_KEY": "YOUR_TENCENTCLOUD_SECRET_KEY",
-        "APP_STORAGE_BUCKET": "default"
-      }
+        "APP_STORAGE_BUCKET": "default",
+        "APP_REMINDER_TEMPLATE_ID": "YOUR_SUBSCRIBE_TEMPLATE_ID",
+        "APP_MP_STATE": "developer"
+      },
+      "triggers": [
+        {
+          "name": "reminderTick",
+          "type": "timer",
+          "config": "0 * * * * * *"
+        }
+      ]
     }
   ]
 }

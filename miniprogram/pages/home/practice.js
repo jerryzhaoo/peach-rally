@@ -3,17 +3,18 @@ export function restorePractice(saved, completedRounds) {
   return typeof saved === 'number' && Number.isFinite(saved) && saved >= 0 ? saved : completedRounds * 60_000
 }
 
-/** @param {number} initialMs */
-export function createPracticeClock(initialMs) {
+/** @param {number} initialMs @param {number} limitSeconds */
+export function createPracticeClock(initialMs, limitSeconds = 60) {
   let totalMs = initialMs
   let position = 0
   let timestamp = 0
   let running = false
+  let limit = limitSeconds
 
   /** @param {number} next @param {number} now */
   function sample(next, now) {
     if (!running) return totalMs
-    next = Math.min(60, Math.max(0, next))
+    next = Math.min(limit, Math.max(0, next))
     const played = (next - position) * 1000
     const elapsed = Math.max(0, now - timestamp)
     // Track media progress, not time spent paused, loading, or seeking forward.
@@ -24,6 +25,8 @@ export function createPracticeClock(initialMs) {
   }
 
   return {
+    /** @param {number} seconds */
+    setLimit(seconds) { limit = Math.max(1, Number(seconds) || 60) },
     /** @param {number} next @param {number} now */
     resume(next, now) {
       if (running) return

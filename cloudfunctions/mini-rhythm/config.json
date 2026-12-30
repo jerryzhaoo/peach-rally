@@ -1,6 +1,8 @@
 {
   "permissions": {
-    "openapi": []
+    "openapi": [
+      "subscribeMessage.send"
+    ]
   },
   "env": "net-cod-d2g84lgaf8d936382"
 }
