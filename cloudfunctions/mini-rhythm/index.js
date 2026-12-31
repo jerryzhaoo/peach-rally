@@ -29,6 +29,11 @@ const STORAGE_BUCKET = process.env.APP_STORAGE_BUCKET || 'default';
 
 const MAX_ROUNDS_PER_DAY = 50;
 const MAX_TRAIN_MS = 90 * 1000; // single track is 60s; allow 1.5x
+// 提醒扫描：触发器每 5 分钟一次，时间选择也是 5 分钟粒度。
+// 只捞「已到点」的记录（留 30s 容差），过期线要大于扫描间隔才不会漏发。
+const REMINDER_SCAN_INTERVAL_MS = 5 * 60 * 1000;
+const REMINDER_LOOKAHEAD_MS = 30 * 1000;
+const REMINDER_EXPIRE_MS = REMINDER_SCAN_INTERVAL_MS * 4;
 const REMINDER_TEMPLATE_ID = process.env.APP_REMINDER_TEMPLATE_ID || 'hU4CvfH4_4nj0rOvc6QzFkljH1BoFM52mlOn8sYVvqU';
 const REMINDER_PAGE = 'pages/home/index';
 // 订阅消息点击后打开的小程序版本：developer 开发版 / trial 体验版 / formal 正式版
@@ -45,13 +50,15 @@ const MP_STATE = process.env.APP_MP_STATE || 'developer';
  *   - claimTrack   { num, claimId }         连续打卡满 7 天指定 1 首永久免费（服务端校验，幂等）
  *   - board        { rank }                排行榜（预留，本期不开放入口）
  *   - saveReminder / cancelReminder / cancelAllReminders  一次性订阅提醒
- *   - 定时触发器（event.Type === 'Timer'）：发送到点的订阅消息
+ *   - 定时触发器（无 OPENID 的调用）：发送到点的订阅消息
  */
 exports.main = async (event, context) => {
   const { OPENID } = cloud.getWXContext();
   const { action } = event || {};
-  // 定时触发器：没有 OPENID
-  if (event && event.Type === 'Timer' && !OPENID) {
+  // 定时触发器：没有 OPENID 且不是业务 action。
+  // 控制台/CLI 建的 timer 触发器 event 格式不固定（标准 SCF 会带 Type: 'Timer'），
+  // 按「无用户上下文 + 无 action」兜底，避免触发参数没配好就发不出去。
+  if (!OPENID && !action) {
     try {
       return { code: 0, data: await sendDueReminders() };
     } catch (err) {
@@ -368,13 +375,13 @@ async function cancelAllReminders(openid) {
 async function sendDueReminders() {
   await ensureRemindersCollection();
   const now = Date.now();
-  const due = await db.collection('reminders').where({ status: 'pending', remindAt: _.lte(now + 30000) }).limit(50).get();
+  const due = await db.collection('reminders').where({ status: 'pending', remindAt: _.lte(now + REMINDER_LOOKAHEAD_MS) }).limit(50).get();
   const result = { due: due.data.length, sent: 0, failed: 0, skipped: 0 };
 
   for (const item of due.data) {
     const id = item._id || item.id;
-    // 超过 20 分钟的旧提醒不再补发
-    if (item.remindAt < now - 20 * 60 * 1000) {
+    // 超过过期线（远大于 5 分钟扫描间隔）的旧提醒不再补发
+    if (item.remindAt < now - REMINDER_EXPIRE_MS) {
       await db.collection('reminders').doc(id).update({ data: { status: 'expired', updatedAt: db.serverDate() } });
       result.skipped += 1;
       continue;

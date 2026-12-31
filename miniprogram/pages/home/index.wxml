@@ -9,7 +9,7 @@
   <view wx:if="{{tab === 0}}" class="training {{status === 'playing' ? 'is-playing' : ''}}">
     <image wx:if="{{theme === 'night'}}" class="night-bloom" src="/assets/night-bloom.svg" mode="scaleToFill" aria-hidden="true"/>
     <view class="intro">
-      <view><view class="arcade-kicker">桃子节拍社</view><view class="session-title">提肛大作战</view></view>
+      <view class="intro-title-wrap"><view class="session-title">提肛大作战</view></view>
       <view class="intro-actions">
         <button class="reminder-entry {{trainingDue ? 'due' : ''}}" bindtap="openReminder" aria-label="作战提醒{{reminder.enabled ? '，已开启' : '，未开启'}}{{trainingDue ? '，今天还未开战' : ''}}">
           <image src="/assets/bell.svg" aria-hidden="true"/><text aria-live="polite">{{trainingDue ? '到点作战' : (reminderChip || '作战提醒')}}</text>
@@ -42,12 +42,16 @@
         </view>
         <view class="single-lane" aria-hidden="true"></view>
         <view class="track-core" aria-hidden="true"></view>
-        <view class="side-tick" aria-hidden="true"></view>
+        <view class="judge-guides" aria-hidden="true"><view class="judge-arrow judge-arrow-left"/><view class="judge-arrow judge-arrow-right"/></view>
         <block wx:for="{{notes}}" wx:key="id">
           <view wx:if="{{item.sustained}}" aria-hidden="true" class="note-tail {{item.color}}" style="top:{{item.tail}}%;height:{{item.length}}%"></view>
         </block>
-        <view class="judge-ring {{lane >= 0 ? actions[lane].color : ''}} {{pulses.length ? 'is-hit' : ''}}" aria-hidden="true"><view class="ring-center"><text class="ring-mark">夹</text></view></view>
-        <view class="note {{item.color}}" wx:for="{{notes}}" wx:key="id" style="top:{{item.y}}%"><text class="note-symbol">{{item.symbol}}</text><text>{{item.label}}</text></view>
+        <view class="judge-ring {{lane >= 0 ? actions[lane].color : ''}} {{pulses.length ? 'is-hit' : ''}}" aria-hidden="true"><view class="ring-center"><view class="clamp-arm clamp-left"/><view class="clamp-arm clamp-right"/><image class="ring-peach" src="{{lane === 0 ? '/assets/peach-tight.svg' : lane === 1 ? '/assets/peach-hold.svg' : '/assets/peach-sticker.svg'}}" mode="aspectFit"/></view></view>
+        <view wx:if="{{pulses.length}}" class="hit-burst {{pulses[0].color}}" aria-hidden="true">
+          <view class="hit-ring"></view>
+          <view wx:for="{{pulses[0].sparks}}" wx:key="*this" class="hit-spark-arm" style="transform:rotate({{item}}deg)"><view class="hit-spark"></view></view>
+        </view>
+        <view class="note {{item.color}} {{item.near ? 'near' : ''}}" wx:for="{{notes}}" wx:key="id" style="top:{{item.y}}%"><text class="note-word">{{item.color === 'tight' ? '短夹' : '长夹'}}</text></view>
         <view wx:if="{{lane === 1}}" class="hold-sparks" aria-hidden="true">
           <view wx:for="{{holdSparks}}" wx:key="deg" class="hold-spark-arm" style="transform:rotate({{item.deg}}deg)"><view class="hold-spark" style="animation-delay:{{item.delay}}s"></view></view>
         </view>
@@ -80,7 +84,8 @@
     <view class="controls">
       <button class="icon-btn" bindtap="toggleMute" aria-label="{{muted ? '恢复配乐' : '配乐静音'}}" aria-pressed="{{muted}}"><image src="/assets/{{muted ? 'mute' : 'volume'}}.svg"/></button>
       <button class="play" bindtap="toggle" disabled="{{status === 'loading'}}">
-        <text class="play-glyph">{{status === 'playing' ? 'Ⅱ' : '▶'}}</text>
+        <view wx:if="{{status === 'playing'}}" class="pause-icon" aria-hidden="true"><view class="pause-bar"/><view class="pause-bar"/></view>
+        <view wx:else class="play-icon" aria-hidden="true"/>
         {{status === 'loading' ? '加载中' : status === 'playing' ? '暂停' : status === 'paused' ? '继续作战' : status === 'done' ? '再战一局' : '开始作战'}}
       </button>
       <button class="icon-btn" bindtap="reset" aria-label="重置作战"><image src="/assets/reset.svg"/></button>
@@ -199,8 +204,8 @@
     </view>
     <view id="reminder-settings" class="card settings-card">
       <view class="reminder-row">
-        <view class="reminder-title"><image src="/assets/{{theme === 'day' ? 'bell-day' : 'bell'}}.png" aria-hidden="true"/><view>每日作战提醒<view class="small settings-caption">订阅微信提醒，或添加到手机日历</view></view></view>
-        <view class="settings-switch {{reminder.enabled ? 'is-on' : ''}}" role="switch" aria-checked="{{reminder.enabled}}" aria-label="每日作战提醒" bindtap="toggleReminder"><view class="switch-track" aria-hidden="true"><view class="switch-thumb"/></view></view>
+        <view class="reminder-title"><image src="/assets/{{theme === 'day' ? 'bell-day' : 'bell'}}.png" aria-hidden="true"/><view>每日提肛作战提醒<view class="small settings-caption">每天固定时间由手机系统日历提醒</view></view></view>
+        <view class="settings-switch {{reminder.enabled ? 'is-on' : ''}}" role="switch" aria-checked="{{reminder.enabled}}" aria-label="每日提肛作战提醒" bindtap="toggleReminder"><view class="switch-track" aria-hidden="true"><view class="switch-thumb"/></view></view>
       </view>
       <view wx:if="{{reminderSummary}}" class="small settings-copy reminder-summary">{{reminderSummary}}</view>
       <view class="settings-sample reminder-set-btn" bindtap="openReminderSheet">{{reminder.enabled ? '调整提醒' : '选择提醒时间'}}</view>
@@ -238,49 +243,41 @@
 </view>
 <view wx:if="{{reminderSheet}}" class="sheet-mask theme-{{theme}}" bindtap="closeReminderSheet" aria-label="关闭提醒设置">
   <view class="sheet-panel reminder-sheet" catchtap="noop">
-    <view class="reminder-kicker">微信服务通知 · 北京时间</view>
-    <view class="reminder-sheet-title">下次，几点提醒你？</view>
-    <view class="reminder-sheet-desc">今天、明天各可保留 3 条待发提醒，每次单独订阅。</view>
-    <view class="reminder-days">
-      <view class="reminder-day {{reminderDay === 0 ? 'selected' : ''}}" data-day="0" bindtap="chooseReminderDay" aria-pressed="{{reminderDay === 0}}">今天</view>
-      <view class="reminder-day {{reminderDay === 1 ? 'selected' : ''}}" data-day="1" bindtap="chooseReminderDay" aria-pressed="{{reminderDay === 1}}">明天</view>
+    <view class="reminder-headline">
+      <view class="reminder-kicker">作战提醒 · 北京时间</view>
+      <view class="reminder-sheet-title">约个时间，一起开练</view>
     </view>
-    <view class="reminder-clock">{{reminderDraftTime}}</view>
-    <picker mode="time" value="{{reminderDraftTime}}" bindchange="chooseReminderTime">
-      <view class="reminder-custom">点这里自选时间 ›</view>
-    </picker>
+    <view class="reminder-sheet-desc">每天固定时间由手机系统日历提醒，免费又准点，退出小程序也有效。</view>
+    <view class="reminder-time-card">
+      <view class="reminder-time-info">
+        <text class="reminder-time-caption">提醒时刻</text>
+        <text class="reminder-clock">{{reminderDraftTime}}</text>
+      </view>
+      <picker mode="multiSelector" range="{{reminderTimeRanges}}" value="{{reminderTimeIndex}}" bindchange="chooseReminderTime">
+        <view class="reminder-custom">自选 ›</view>
+      </picker>
+    </view>
     <view class="reminder-presets">
       <view wx:for="{{reminderPresets}}" wx:key="label" class="reminder-preset {{reminderDraftTime === item.time ? 'selected' : ''}}" data-time="{{item.time}}" bindtap="pickReminderPreset">
-        <view class="reminder-preset-label">{{item.label}}</view>
-        <view class="reminder-preset-time">{{item.time}}</view>
+        <text class="reminder-preset-label">{{item.label}}</text>
+        <text class="reminder-preset-time">{{item.time}}</text>
+        <text class="reminder-preset-mark" aria-hidden="true">{{reminderDraftTime === item.time ? '✓' : '›'}}</text>
       </view>
     </view>
-    <view wx:if="{{reminderPending.length}}" class="reminder-pending">
-      <view class="small reminder-pending-title">待发提醒</view>
-      <view wx:for="{{reminderPending}}" wx:key="id" class="reminder-pending-item">
-        <text>{{item.label}}</text>
-        <view class="reminder-pending-cancel" data-id="{{item.id}}" bindtap="cancelReminder">取消</view>
-      </view>
-    </view>
-    <view class="reminder-longterm">
-      <view class="reminder-longterm-title">长期提醒 · 手机日历</view>
-      <view class="reminder-longterm-desc">每天固定时间由手机系统日历提醒，退出小程序也有效。</view>
+    <view class="reminder-calendar-status">
       <view wx:if="{{!calendarAvailable}}" class="small settings-copy">当前环境无法写入系统日历，请在手机日历里手动设置。</view>
       <view wx:elif="{{reminder.calendarAdded && reminder.calendarTime === reminderDraftTime}}" class="reminder-calendar-done">✓ 已添加每天 {{reminderDraftTime}} 的手机日历提醒</view>
-      <block wx:else>
-        <view wx:if="{{reminder.calendarAdded}}" class="small settings-copy">时间已改，请先在手机日历删除旧提醒，再重新添加。</view>
-        <view class="settings-sample reminder-calendar" bindtap="addReminderCalendar" disabled="{{addingReminderCalendar}}">{{addingReminderCalendar ? '正在添加…' : '添加到手机日历'}}</view>
-      </block>
+      <view wx:elif="{{reminder.calendarAdded}}" class="small settings-copy">时间已改，请先在手机日历删除旧提醒，再重新添加。</view>
     </view>
     <view wx:if="{{reminderSheetMessage}}" class="reminder-sheet-msg" aria-live="polite">{{reminderSheetMessage}}</view>
     <view class="reminder-sheet-footer">
       <view class="reminder-skip" bindtap="closeReminderSheet">暂不设置</view>
-      <button class="reminder-subscribe {{reminderSubscribing ? 'disabled' : ''}}" bindtap="subscribeReminder">{{reminderSubscribing ? '正在订阅…' : '订阅这一次提醒'}}</button>
+      <button class="reminder-subscribe {{addingReminderCalendar || !calendarAvailable || (reminder.calendarAdded && reminder.calendarTime === reminderDraftTime) ? 'disabled' : ''}}" bindtap="addReminderCalendar" disabled="{{!calendarAvailable || addingReminderCalendar || (reminder.calendarAdded && reminder.calendarTime === reminderDraftTime)}}">{{addingReminderCalendar ? '正在添加…' : '添加到手机日历'}}</button>
     </view>
   </view>
 </view>
 
-<view wx:if="{{loginOpen}}" class="sheet-mask" bindtap="closeLogin" aria-label="关闭登录">
+<view wx:if="{{loginOpen}}" class="sheet-mask theme-{{theme}}" bindtap="closeLogin" aria-label="关闭登录">
   <view class="sheet-panel login-panel" catchtap="noop">
     <view class="sheet-head">
       <view class="sheet-title">登录提肛大作战</view>
@@ -294,6 +291,74 @@
     <input class="profile-input" type="nickname" aria-label="微信昵称" maxlength="{{nicknameLimit}}" placeholder="请输入微信昵称" placeholder-class="small profile-copy" value="{{profileDraft.nickname}}" bindinput="editNickname" confirm-type="done" bindconfirm="saveProfile"/>
     <view class="profile-save" bindtap="saveProfile">登录并开始</view>
     <view class="small profile-copy settings-copy" aria-live="polite">{{profileMessage || '头像默认使用微信头像，也可点击更换。'}}</view>
+  </view>
+</view>
+
+<view wx:if="{{guideOpen}}" class="sheet-mask theme-{{theme}}" bindtap="closeGuide" aria-label="关闭作战指南">
+  <view class="sheet-panel guide-sheet" catchtap="noop">
+    <view class="guide-headline">
+      <view class="guide-kicker">怎么样 · 作战说明书</view>
+      <view class="guide-title">跟着节拍，夹就对了！</view>
+    </view>
+    <view class="guide-lead">听到提示音，或看到中间的「夹」按钮变色，就跟着做。</view>
+    <view class="guide-moves">
+      <view class="guide-move">
+        <view class="guide-move-badge guide-badge-short" aria-hidden="true">▲</view>
+        <view class="guide-move-text">
+          <view class="guide-move-name">短夹 <text class="guide-move-tag">一下就松</text></view>
+          <view class="guide-move-desc">短夹一下马上放松，跟着鼓点连续短夹。</view>
+        </view>
+      </view>
+      <view class="guide-move">
+        <view class="guide-move-badge guide-badge-hold" aria-hidden="true">━</view>
+        <view class="guide-move-text">
+          <view class="guide-move-name">长夹 <text class="guide-move-tag">保持到结束</text></view>
+          <view class="guide-move-desc">长夹保持住，直到倒计时结束再慢慢放松。</view>
+        </view>
+      </view>
+    </view>
+    <view class="guide-tips">
+      <view class="guide-tip"><text class="guide-tip-mark" aria-hidden="true">✦</text><text>每次夹拍累积 COMBO，花瓣随提示收拢、放松时展开。</text></view>
+      <view class="guide-tip"><text class="guide-tip-mark" aria-hidden="true">✦</text><text>不用触碰屏幕，没有判定或评分，跟着节奏轻松练。</text></view>
+      <view class="guide-tip"><text class="guide-tip-mark" aria-hidden="true">✦</text><text>震动可在设置里关闭；如有不适请立即停止。</text></view>
+    </view>
+    <view class="guide-footer">
+      <button class="guide-ok" bindtap="closeGuide">知道了，开练！</button>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{hardOpen}}" class="sheet-mask theme-{{theme}}" bindtap="closeHard" aria-label="关闭高难度提醒">
+  <view class="sheet-panel guide-sheet hard-sheet" catchtap="noop">
+    <view class="guide-headline hard-headline">
+      <view class="guide-kicker">前方高能 · 高难度预警</view>
+      <view class="guide-title">警告！强度较高，量力而行</view>
+    </view>
+    <view class="hard-body">
+      <view class="hard-badge" aria-hidden="true">★</view>
+      <view class="hard-track">《{{hardTrackName}}》</view>
+      <view class="hard-desc">是高难度曲目，节奏较快、强度较高。请量力而行，夹不动就放慢，感到不适请及时停止并放松～</view>
+    </view>
+    <view class="guide-footer">
+      <button class="guide-ok" bindtap="closeHard">知道了，量力而行</button>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{unlockOpen}}" class="sheet-mask theme-{{theme}}" bindtap="closeUnlock" aria-label="关闭解锁提示">
+  <view class="sheet-panel guide-sheet unlock-sheet" catchtap="noop">
+    <view class="guide-headline unlock-headline">
+      <view class="guide-kicker">解锁新曲 · 看个视频就好</view>
+      <view class="guide-title">解锁《{{unlockTrackName}}》</view>
+    </view>
+    <view class="unlock-body">
+      <view class="unlock-badge" aria-hidden="true">▶</view>
+      <view class="unlock-desc">看一次视频，今天就能反复玩《{{unlockTrackName}}》～</view>
+    </view>
+    <view class="guide-footer unlock-footer">
+      <button class="unlock-no" bindtap="closeUnlock">暂不</button>
+      <button class="guide-ok unlock-go" bindtap="confirmUnlock">看视频解锁</button>
+    </view>
   </view>
 </view>
 

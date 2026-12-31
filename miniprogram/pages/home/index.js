@@ -6,8 +6,10 @@ import { createCueSound, defaultSound, readSound } from './sound'
 import { calendarModes, checkInCalendar, checkInDay, countCheckIns, monthOffset, restoreDailyPractice, streakDays, STREAK_GOAL, weekLabels } from './calendar'
 import { personalScores, rankCategories, sampleBoard } from './leaderboard'
 import { defaultProfile, isLoggedIn, nicknameLimit, readProfile } from './profile'
-import { defaultReminder, nextReminder, readReminder, reminderDue, reminderAt, reminderDayLabel, reminderPresets } from './reminder'
-const { envId, storageBucket, bucketId, reminderTemplateId, rewardedAdUnitId } = require('../../config')
+import { defaultReminder, nextReminder, readReminder, reminderDue, reminderPresets } from './reminder'
+const { envId, storageBucket, bucketId, rewardedAdUnitId } = require('../../config')
+// 默认曲目「糖霜频段」（02），按编号定位避免依赖歌单下标
+const defaultTrack = Math.max(0, tracks.findIndex(t => t.num === '02'))
 const cloudEnabled = Boolean(envId) && typeof wx !== 'undefined' && wx.cloud
 // 调用云函数：cloudEnabled 为 false 时返回 null（离线模式）
 const callCloud = (action, data = {}) => new Promise((resolve, reject) => {
@@ -56,7 +58,7 @@ const uid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
   return (c === 'x' ? n : (n & 3) | 8).toString(16)
 })
 const initial = {
-  status: 'ready', phase: '准备', hint: '跟着节奏轻夹、放松，不用点屏幕。',
+  status: 'ready', phase: '准备', hint: '跟着节奏短夹、长夹，不用点屏幕。',
   clock: '00:00', progress: 0, lane: -1, notes: previewNotes, remaining: '', actionProgress: 0,
   pulses: [], combo: 0, comboBursts: [], holdSparks: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg, i) => ({ deg, delay: (i * 0.055).toFixed(2) })), sheetOpen: false,
   section: '', prep: '', feedback: '',
@@ -64,6 +66,15 @@ const initial = {
 const clockText = seconds => {
   const { minutes, seconds: rest } = splitPractice(Math.floor(Math.max(0, seconds)))
   return `${String(minutes).padStart(2, '0')}:${rest}`
+}
+// 手机日历提醒：小时 00-23、分钟 00-59，精确到 1 分钟
+const REMINDER_HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
+const REMINDER_MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
+const reminderTimeRanges = [REMINDER_HOURS, REMINDER_MINUTES]
+const reminderTimeIndex = time => {
+  const parts = String(time || '20:30').split(':')
+  return [Math.max(0, REMINDER_HOURS.indexOf(parts[0])),
+    Math.max(0, Math.min(REMINDER_MINUTES.length - 1, Number(parts[1]) || 0))]
 }
 // 歌单分类：免费最前，难度与免费可重叠，最后是全部
 const sheetCats = [
@@ -117,7 +128,7 @@ const sheetTracksFor = (cat, state = { freeNums: [], unlockedNums: [], permanent
       (state.permanentNums || []).includes(item.num) : item.difficulty === cat))
   .sort((a, b) => sheetRank(a, state) - sheetRank(b, state))
 
-const burstWords = ['漂亮', '冲呀', '稳住', '连击', '火力', '好样']
+const burstWords = ['漂亮', '冲呀', '给力', '连击', '火力', '好样']
 const burstSlots = ['left', 'mid', 'right']
 let burstSeq = 0
 function makeBurst(combo) {
@@ -132,17 +143,18 @@ function makeBurst(combo) {
 
 Page({
   data: {
-    ...initial, tracks, actions, track: 0, tab: 0, rank: 0, muted: false,
-    totalClock: clockText(tracks[0].duration),
+    ...initial, tracks, actions, track: defaultTrack, tab: 0, rank: 0, muted: false,
+    totalClock: clockText(tracks[defaultTrack].duration),
     sheetCats, sheetCat: 'free', sheetTracks: [], unlockedCount: 0, sheetFoot: '',
     streakLabel: '', streakReady: false,
     statusBarHeight: 20, navHeight: 44, safeBottom: 0, trainingHeight: 600,
     theme: 'night', themeMode: 'auto', themeModes, sound: defaultSound,
     reminder: defaultReminder, trainingDue: false, calendarAvailable: false, reminderMessage: '', addingReminderCalendar: false,
-    reminderSummary: '', reminderChip: '', reminderSheet: false, reminderDay: 0, reminderDraftTime: '20:30',
-    reminderPresets, reminderSheetMessage: '', reminderSubscribing: false, reminderPending: [],
+    reminderSummary: '', reminderChip: '', reminderSheet: false, reminderDraftTime: '20:30',
+    reminderTimeRanges, reminderTimeIndex: reminderTimeIndex('20:30'),
+    reminderPresets, reminderSheetMessage: '',
     profile: defaultProfile, profileDraft: defaultProfile, profileFileId: '', nicknameLimit, profileMessage: '', editingProfile: false,
-    loginOpen: false,
+    loginOpen: false, guideOpen: false, hardOpen: false, hardTrackName: '', unlockOpen: false, unlockTrackName: '',
     online: cloudEnabled, syncLabel: '', board: [],
     calendarModes, weekLabels, calendarMode: 'month', calendarOffset: 0, calendarUnit: '月',
     calendarSelected: null, calendar: { period: '', checkedDays: 0, rounds: 0, cells: [], duration: splitPractice(0) },
@@ -241,16 +253,12 @@ Page({
   },
   refreshReminder() {
     const trainingDue = !this.data.todayCount && reminderDue(this.data.reminder)
-    const now = Date.now()
-    const today = checkInDay()
-    const pending = (this.data.reminder.subscriptions || []).slice().sort((a, b) => a.remindAt - b.remindAt)
-    const upcoming = pending.filter(item => item.remindAt > now)
-    const summary = pending.length
-      ? (upcoming.length
-        ? `待发提醒：${upcoming.map(item => reminderDayLabel(item.day, item.time, today)).join('、')}`
-        : '待发提醒已过期，可重新订阅')
+    const summary = this.data.reminder.calendarAdded && this.data.reminder.calendarTime
+      ? `已添加每天 ${this.data.reminder.calendarTime} 的手机日历提醒`
       : ''
-    const chip = upcoming.length ? reminderDayLabel(upcoming[0].day, upcoming[0].time, today) : ''
+    const chip = this.data.reminder.calendarAdded && this.data.reminder.calendarTime
+      ? `每天 ${this.data.reminder.calendarTime}`
+      : ''
     const patch = {}
     if (this.data.trainingDue !== trainingDue) patch.trainingDue = trainingDue
     if (this.data.reminderSummary !== summary) patch.reminderSummary = summary
@@ -268,125 +276,36 @@ Page({
   },
   toggleReminder() {
     if (!this.data.reminder.enabled) {
-      // 开启前先让用户选时间并订阅（或添加手机日历）
       this.openReminderSheet()
       return
     }
-    // 关闭：取消云端待发提醒
-    callCloud('cancelAllReminders').catch(() => null)
-    const reminder = readReminder({ ...this.data.reminder, enabled: false, subscriptions: [] })
+    const reminder = readReminder({ ...this.data.reminder, enabled: false })
     this.saveReminder(reminder)
-    this.setData({ reminderMessage: '已关闭每日作战提醒，待发提醒已取消。' })
+    this.setData({ reminderMessage: '已关闭提醒开关；如需移除日历日程，请在手机日历中删除。' })
   },
   openReminder() { this.openReminderSheet() },
   openReminderSheet() {
-    const today = checkInDay()
-    const now = Date.now()
-    const pending = (this.data.reminder.subscriptions || []).filter(item => item.remindAt > now).sort((a, b) => a.remindAt - b.remindAt)
-    let day = 0
-    let time = this.data.reminder.time
-    if (pending.length) {
-      day = Math.max(0, Math.min(1, pending[0].day - today))
-      time = pending[0].time
-    } else if (reminderAt(today, time) <= now + 60000) {
-      day = 1
-    }
     this.setData({
       reminderSheet: true,
-      reminderDay: day,
-      reminderDraftTime: time,
+      reminderDraftTime: this.data.reminder.time,
+      reminderTimeIndex: reminderTimeIndex(this.data.reminder.time),
       reminderSheetMessage: '',
-      reminderSubscribing: false,
-      reminderPending: pending.map(item => ({ ...item, label: reminderDayLabel(item.day, item.time, today) })),
     })
   },
   closeReminderSheet() {
     this.setData({ reminderSheet: false, reminderSheetMessage: '' })
   },
-  chooseReminderDay(event) {
-    this.setData({ reminderDay: Number(event.currentTarget.dataset.day), reminderSheetMessage: '' })
-  },
   pickReminderPreset(event) {
-    this.setData({ reminderDraftTime: event.currentTarget.dataset.time, reminderSheetMessage: '' })
+    const time = event.currentTarget.dataset.time
+    this.setData({ reminderDraftTime: time, reminderTimeIndex: reminderTimeIndex(time), reminderSheetMessage: '' })
   },
   chooseReminderTime(event) {
-    this.setData({ reminderDraftTime: event.detail.value, reminderSheetMessage: '' })
-  },
-  reminderDraftTarget() {
-    const day = checkInDay() + Number(this.data.reminderDay || 0)
-    const time = this.data.reminderDraftTime
-    return { day, time, remindAt: reminderAt(day, time) }
-  },
-  subscribeReminder() {
-    if (this.data.reminderSubscribing) return
-    const { day, time, remindAt } = this.reminderDraftTarget()
-    if (remindAt <= Date.now() + 60000) {
-      this.setData({ reminderSheetMessage: '这个时间已经过了，换一个时间或选明天。' })
-      return
-    }
-    const pending = (this.data.reminder.subscriptions || []).filter(item => item.day === day && item.remindAt > Date.now())
-    if (pending.length >= 3) {
-      this.setData({ reminderSheetMessage: '这一天已经保留 3 条待发提醒了。' })
-      return
-    }
-    if (!cloudEnabled || !reminderTemplateId || typeof wx.requestSubscribeMessage !== 'function') {
-      this.setData({ reminderSheetMessage: '当前环境无法订阅微信提醒，可改用手机日历。' })
-      return
-    }
-    this.setData({ reminderSubscribing: true, reminderSheetMessage: '' })
-    wx.requestSubscribeMessage({
-      tmplIds: [reminderTemplateId],
-      success: res => {
-        if (res[reminderTemplateId] !== 'accept') {
-          this.setData({ reminderSubscribing: false, reminderSheetMessage: '未允许订阅消息，可改用手机日历提醒。' })
-          return
-        }
-        callCloud('saveReminder', { day, time, remindAt })
-          .then(data => {
-            const id = data && data.id
-            if (!id) throw new Error('保存提醒失败')
-            const reminder = readReminder({
-              ...this.data.reminder,
-              enabled: true,
-              time,
-              subscriptions: [...(this.data.reminder.subscriptions || []), { id, day, time, remindAt }],
-            })
-            this.saveReminder(reminder)
-            this.setData({
-              reminderSubscribing: false,
-              reminderSheetMessage: `已订阅 ${reminderDayLabel(day, time)} 的微信提醒。`,
-              reminderPending: reminder.subscriptions
-                .filter(item => item.remindAt > Date.now())
-                .sort((a, b) => a.remindAt - b.remindAt)
-                .map(item => ({ ...item, label: reminderDayLabel(item.day, item.time) })),
-            })
-            this.refreshReminder()
-          })
-          .catch(err => {
-            this.setData({ reminderSubscribing: false, reminderSheetMessage: `订阅失败：${(err && err.message) || err}` })
-          })
-      },
-      fail: err => {
-        this.setData({ reminderSubscribing: false, reminderSheetMessage: `订阅失败：${(err && err.errMsg) || err}` })
-      },
+    const [h, m] = (event.detail.value || []).map(Number)
+    if (!REMINDER_HOURS[h] || !REMINDER_MINUTES[m]) return
+    this.setData({
+      reminderDraftTime: `${REMINDER_HOURS[h]}:${REMINDER_MINUTES[m]}`,
+      reminderTimeIndex: [h, m], reminderSheetMessage: '',
     })
-  },
-  cancelReminder(event) {
-    const id = event.currentTarget.dataset.id
-    if (!id) return
-    callCloud('cancelReminder', { id })
-      .then(() => {
-        const reminder = readReminder({ ...this.data.reminder, subscriptions: (this.data.reminder.subscriptions || []).filter(item => item.id !== id) })
-        this.saveReminder(reminder)
-        this.setData({
-          reminderSheetMessage: '已取消这条提醒。',
-          reminderPending: reminder.subscriptions
-            .filter(item => item.remindAt > Date.now())
-            .sort((a, b) => a.remindAt - b.remindAt)
-            .map(item => ({ ...item, label: reminderDayLabel(item.day, item.time) })),
-        })
-      })
-      .catch(err => this.setData({ reminderSheetMessage: `取消失败：${(err && err.message) || err}` }))
   },
   addReminderCalendar() {
     const { calendarAvailable, addingReminderCalendar } = this.data
@@ -396,7 +315,7 @@ Page({
     const startTime = Math.floor(nextReminder(time).getTime() / 1000)
     this.setData({ addingReminderCalendar: true, reminderMessage: '' })
     wx.addPhoneRepeatCalendar({
-      title: '每日作战提醒', startTime, endTime: startTime + 60,
+      title: '每日提肛作战提醒', startTime, endTime: startTime + 60,
       repeatInterval: 'day', alarm: true, alarmOffset: 0,
       success: () => {
         const updated = readReminder({ ...this.data.reminder, enabled: true, time, calendarAdded: true, calendarTime: time })
@@ -686,10 +605,10 @@ Page({
   },
   guide() {
     this.pause()
-    wx.showModal({
-      title: '作战指南', showCancel: false, confirmText: '知道了', confirmColor: '#342539',
-      content: '听到提示音或看到中间的「夹」按钮变色，就跟着轻夹。短夹一下后放松；长夹保持到倒计时结束。每次夹拍会累积 COMBO，花瓣随提示收拢、放松时展开；震动可在设置里关闭。不用触碰屏幕，没有判定或评分。如有不适请停止。',
-    })
+    this.setData({ guideOpen: true })
+  },
+  closeGuide() {
+    this.setData({ guideOpen: false })
   },
   // 连续打卡奖励：用合并后的每日次数（含云端同步）算当前连续段
   streakState() {
@@ -745,6 +664,13 @@ Page({
     if (index === this.data.track) return
     this.dispose()
     this.setData({ ...initial, track: index, totalClock: clockText(tracks[index].duration) })
+    // 仅当切换到高难度曲目时提醒一次（同曲重复点、切到低/中难度都不弹）
+    if (tracks[index].difficulty === 'high') {
+      this.setData({ hardOpen: true, hardTrackName: tracks[index].name })
+    }
+  },
+  closeHard() {
+    this.setData({ hardOpen: false })
   },
   // 点需解锁的曲目：看一次激励视频，只解锁这一首（当天有效）
   requestUnlock(index) {
@@ -755,7 +681,7 @@ Page({
     // 连续打卡奖励可领时，让用户选曲：永久解锁 或 照常看视频
     if (this.streakState().ready) {
       return wx.showActionSheet({
-        itemList: ['用 7 天打卡奖励永久解锁', rewardedAdUnitId ? '看视频解锁今日' : '模拟解锁今日', '暂不'],
+        itemList: ['用 7 天打卡奖励永久解锁', '看视频解锁今日', '暂不'],
         success: res => {
           if (res.tapIndex === 0) this.grantPermanent(index)
           else if (res.tapIndex === 1) this.playRewardAd()
@@ -764,30 +690,27 @@ Page({
         fail: () => { this.pendingUnlockIndex = null },
       })
     }
-    wx.showModal({
-      title: `解锁《${track.name}》`,
-      content: rewardedAdUnitId
-        ? `看一次视频，今天可反复玩《${track.name}》；其它曲目仍需各自解锁，明天需重新解锁。`
-        : `看一次视频解锁《${track.name}》（当前未配置广告位，用模拟确认代替）；其它曲目仍需各自解锁。`,
-      confirmText: rewardedAdUnitId ? '看视频解锁' : '模拟解锁',
-      cancelText: '暂不',
-      success: res => {
-        if (res.confirm) this.playRewardAd()
-        else this.pendingUnlockIndex = null
-      },
-    })
+    this.setData({ unlockOpen: true, unlockTrackName: track.name })
+  },
+  closeUnlock() {
+    this.pendingUnlockIndex = null
+    this.setData({ unlockOpen: false })
+  },
+  confirmUnlock() {
+    this.setData({ unlockOpen: false })
+    this.playRewardAd()
   },
   playRewardAd() {
-    if (!rewardedAdUnitId || !wx.createRewardedVideoAd) return this.grantUnlock(true)
+    if (!rewardedAdUnitId || !wx.createRewardedVideoAd) return this.grantUnlock()
     if (!this.rewardAd) {
       this.rewardAd = wx.createRewardedVideoAd({ adUnitId: rewardedAdUnitId })
-      this.rewardAd.onClose(res => { if (res && res.isEnded) this.grantUnlock(false) })
+      this.rewardAd.onClose(res => { if (res && res.isEnded) this.grantUnlock() })
       this.rewardAd.onError(err => console.error('[ad]', err))
     }
     this.rewardAd.show().catch(() =>
-      this.rewardAd.load().then(() => this.rewardAd.show()).catch(() => this.grantUnlock(true)))
+      this.rewardAd.load().then(() => this.rewardAd.show()).catch(() => this.grantUnlock()))
   },
-  grantUnlock(simulated) {
+  grantUnlock() {
     const index = this.pendingUnlockIndex
     this.pendingUnlockIndex = null
     if (typeof index !== 'number' || !tracks[index]) return
@@ -797,7 +720,7 @@ Page({
       ? state.unlockedNums : [...state.unlockedNums, track.num]
     try { wx.setStorageSync(unlockKey, { day: state.day, nums }) } catch {}
     this.refreshUnlock()
-    wx.showToast({ title: simulated ? `模拟解锁《${track.name}》` : `《${track.name}》今日已解锁`, icon: 'none' })
+    wx.showToast({ title: `《${track.name}》今日已解锁`, icon: 'none' })
     this.applyTrack(index)
   },
   // 用连续打卡奖励指定一首永久免费，并把 7 天活动重置到今天重新开始
@@ -983,18 +906,18 @@ Page({
     this.recordPractice(t)
     const duration = tracks[this.data.track].duration || 60
     const phase = cue(this.chart, tracks[this.data.track].bpm, t)
-    const beat = cuePulse(this.chart.notes, t)
+    const beat = cuePulse(this.chart.notes, t, this.chart.beatSeconds)
     const previous = this.data.pulses[0]
     let pulseUpdate = {}
-    if (beat && this.lastCue !== beat.id) {
-      this.lastCue = beat.id
+    if (beat && this.lastCue !== beat.pulseId) {
+      this.lastCue = beat.pulseId
       if (this.data.sound.enabled) this.cueSound?.play(beat.lane, this.data.sound.volume)
       if (this.data.sound.vibration !== false && typeof wx.vibrateShort === 'function') {
         try { wx.vibrateShort({ type: 'light' }) } catch {}
       }
       const nextCombo = this.data.combo + 1
       pulseUpdate = {
-        pulses: [{ id: beat.id, color: beat.color, sparks: sparkAngles }],
+        pulses: [{ id: beat.pulseId, color: beat.color, held: beat.sustained, sparks: sparkAngles }],
         combo: nextCombo,
         comboBursts: [makeBurst(nextCombo)],
       }

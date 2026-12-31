@@ -45,9 +45,17 @@ function visibleNotes(notes, time) {
   ).map(note => {
     const y = note.sustained ? Math.min(line, position(note.time)) : position(note.time)
     const tail = note.sustained ? Math.max(0, Math.min(y, position(note.end))) : y
-    return { ...note, y: y.toFixed(2), tail: tail.toFixed(2), length: (y - tail).toFixed(2) }
+    return { ...note, y: y.toFixed(2), tail: tail.toFixed(2), length: (y - tail).toFixed(2), near: y >= 72 }
   })
 }
+
+// 统一动作口径为「短夹 / 长夹」，不用「快夹/轻夹/夹紧」等叫法
+const say = text => String(text || '')
+  .replace(/快夹/g, '短夹')
+  .replace(/稳住夹紧/g, '长夹保持')
+  .replace(/轻夹保持/g, '长夹保持')
+  .replace(/准备夹紧/g, '准备开夹')
+  .replace(/漂亮!/g, '好样的!')
 
 /** @param {{notes:Note[],sections:object[],rests:object[],beatSeconds:number}} data @param {number} bpm @param {number} time */
 function cue(data, bpm, time) {
@@ -59,7 +67,7 @@ function cue(data, bpm, time) {
   const base = { section, prep: '', feedback: '', remaining: '', actionProgress: 0 }
   const elapsedBeats = Math.floor((time + 0.000001) / beatSeconds)
   if (elapsedBeats < leadIn) {
-    return { ...base, lane: -1, phase: `预备 ${leadIn - elapsedBeats}`, hint: '看准光环，准备开始' }
+    return { ...base, lane: -1, phase: `预备 ${leadIn - elapsedBeats}`, hint: '看准桃子，准备开始' }
   }
   const active = notes.find(note => time >= note.time && time < note.end)
   if (!active) {
@@ -72,21 +80,42 @@ function cue(data, bpm, time) {
     }
     return {
       ...base, lane: -1,
-      phase: rest ? rest.label : next ? '准备夹紧!' : '放松',
+      phase: say(rest ? rest.label : next ? '准备夹紧!' : '放松'),
       hint: rest ? '完全放松，等下一段鼓点进来' : next ? '吸口气，下一拍跟着鼓点夹' : '完全放松，等下一颗音符',
-      prep: next?.prep || '', feedback: done ? '漂亮!' : '',
+      prep: say(next?.prep || ''), feedback: done ? '好样的!' : '',
     }
   }
   const left = active.end - time
   return {
-    ...base, lane: active.lane, phase: active.label, hint: active.hint,
+    ...base, lane: active.lane, phase: say(active.label), hint: say(active.hint),
     remaining: active.sustained ? `${(Math.ceil(left * 10) / 10).toFixed(1)} 秒` : '',
     actionProgress: active.sustained ? (1 - left / (active.end - active.time)) * 100 : 0,
   }
 }
 
-/** @param {Note[]} notes @param {number} time */
-function cuePulse(notes, time) { return notes.find(note => time >= note.time && time - note.time < .27) }
+/**
+ * 当前时刻应触发的夹拍脉冲。
+ * 短夹只在起始触发一次；长夹按节拍切成若干「积分拍」，每个积分拍算一次夹拍
+ * —— 一直夹紧 = 连续多次短夹，combo 持续 +1，同时带动火花/音效/震动。
+ * @param {Note[]} notes @param {number} time @param {number} beatSeconds
+ */
+function cuePulse(notes, time, beatSeconds = 0.5) {
+  const step = Math.max(0.28, Math.min(0.45, beatSeconds * 0.75))
+  for (const note of notes) {
+    if (time < note.time) continue
+    if (!note.sustained) {
+      if (time - note.time < .27) return { ...note, pulseId: note.id, holdStep: 0 }
+      continue
+    }
+    if (time >= note.end) continue
+    const k = Math.floor((time - note.time) / step)
+    const slotStart = note.time + k * step
+    if (slotStart < note.end && time - slotStart < .27) {
+      return { ...note, pulseId: `${note.id}-h${k}`, holdStep: k }
+    }
+  }
+  return null
+}
 
 /** @param {Note} note @param {number} time */
 function holdProgress(note, time) {

@@ -4,9 +4,9 @@ export const defaultReminder = { enabled: false, time: '20:30', calendarAdded: f
 
 // 快速选择的时间
 export const reminderPresets = [
-  { label: '早上', time: '09:00' },
-  { label: '午后', time: '13:30' },
-  { label: '晚上', time: '20:30' },
+  { label: '晨间开练', time: '09:00' },
+  { label: '午后一组', time: '13:30' },
+  { label: '睡前收尾', time: '20:30' },
 ]
 
 const isReminderTime = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
@@ -64,7 +64,7 @@ export function reminderCalendarFile(time, now = new Date()) {
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Peach Rally//Training Reminder//ZH',
     'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', 'UID:peach-rally-daily-training@local',
     `DTSTAMP:${stamp}`, `DTSTART:${local}`, 'DURATION:PT1M', 'RRULE:FREQ=DAILY',
-    'SUMMARY:每日作战提醒', 'BEGIN:VALARM', 'ACTION:DISPLAY',
-    'TRIGGER:PT0M', 'DESCRIPTION:每日作战提醒', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', '',
+    'SUMMARY:每日提肛作战提醒', 'BEGIN:VALARM', 'ACTION:DISPLAY',
+    'TRIGGER:PT0M', 'DESCRIPTION:每日提肛作战提醒', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', '',
   ].join('\r\n')
 }

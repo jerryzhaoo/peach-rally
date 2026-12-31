@@ -14,17 +14,17 @@
    "beat": 8,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 1/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "马上快夹!",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "破界集结"
   },
   {
    "beat": 10,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 2/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
@@ -32,8 +32,8 @@
    "beat": 12,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 3/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
@@ -41,36 +41,62 @@
    "beat": 14,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 4/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
   {
    "beat": 16,
-   "length": 2,
-   "lane": 1,
-   "label": "稳住夹紧!",
-   "hint": "轻夹保持，尾巴过环就放松",
-   "prep": "吸气 · 准备长夹",
-   "holdSec": 0.9,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "破界集结"
+  },
+  {
+   "beat": 18,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "破界集结"
+  },
+  {
+   "beat": 20,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "破界集结"
+  },
+  {
+   "beat": 22,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "破界集结"
   },
   {
    "beat": 24,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 1/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "马上快夹!",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "破界集结"
   },
   {
    "beat": 26,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 2/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
@@ -78,17 +104,45 @@
    "beat": 28,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 3/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
   {
    "beat": 30,
+   "length": 2,
+   "lane": 1,
+   "label": "长夹保持!",
+   "hint": "长夹保持，尾巴过环就放松",
+   "prep": "吸气 · 准备长夹",
+   "section": "破界集结",
+   "holdSec": 0.83
+  },
+  {
+   "beat": 34,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 4/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "破界集结"
+  },
+  {
+   "beat": 36,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "破界集结"
+  },
+  {
+   "beat": 38,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
@@ -96,17 +150,17 @@
    "beat": 40,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 1/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "马上快夹!",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "破界集结"
   },
   {
    "beat": 42,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 2/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
@@ -114,8 +168,8 @@
    "beat": 44,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 3/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
@@ -123,36 +177,108 @@
    "beat": 46,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 4/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "破界集结"
   },
   {
    "beat": 48,
-   "length": 6,
-   "lane": 1,
-   "label": "稳住夹紧!",
-   "hint": "轻夹保持，尾巴过环就放松",
-   "prep": "吸气 · 准备长夹",
-   "holdSec": 2.4,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "破界集结"
+  },
+  {
+   "beat": 50,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "破界集结"
+  },
+  {
+   "beat": 72,
+   "length": 2,
+   "lane": 1,
+   "label": "长夹保持!",
+   "hint": "长夹保持，尾巴过环就放松",
+   "prep": "吸气 · 准备长夹",
+   "section": "铁流推进",
+   "holdSec": 0.83
+  },
+  {
+   "beat": 76,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 78,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 80,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 82,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 84,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 86,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
   },
   {
    "beat": 88,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 1/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "马上快夹!",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "铁流推进"
   },
   {
    "beat": 90,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 2/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "铁流推进"
   },
@@ -160,35 +286,45 @@
    "beat": 92,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 3/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "铁流推进"
   },
   {
    "beat": 94,
+   "length": 2,
+   "lane": 1,
+   "label": "长夹保持!",
+   "hint": "长夹保持，尾巴过环就放松",
+   "prep": "吸气 · 准备长夹",
+   "section": "铁流推进",
+   "holdSec": 0.83
+  },
+  {
+   "beat": 98,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 4/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "铁流推进"
   },
   {
-   "beat": 104,
+   "beat": 100,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 1/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "马上快夹!",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "铁流推进"
   },
   {
-   "beat": 106,
+   "beat": 102,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 2/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "铁流推进"
   },
@@ -196,8 +332,8 @@
    "beat": 108,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 3/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "铁流推进"
   },
@@ -205,45 +341,63 @@
    "beat": 110,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 4/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "铁流推进"
   },
   {
    "beat": 112,
-   "length": 1,
-   "lane": 1,
-   "label": "稳住夹紧!",
-   "hint": "轻夹保持，尾巴过环就放松",
-   "prep": "吸气 · 准备长夹",
-   "holdSec": 0.4,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 114,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 116,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "铁流推进"
+  },
+  {
+   "beat": 118,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "铁流推进"
   },
   {
    "beat": 120,
-   "length": 0.72,
-   "lane": 0,
-   "label": "快夹 1/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "马上快夹!",
-   "section": "终局冲刺"
-  },
-  {
-   "beat": 122,
-   "length": 0.72,
-   "lane": 0,
-   "label": "快夹 2/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "",
-   "section": "终局冲刺"
+   "length": 2,
+   "lane": 1,
+   "label": "长夹保持!",
+   "hint": "长夹保持，尾巴过环就放松",
+   "prep": "吸气 · 准备长夹",
+   "section": "终局冲刺",
+   "holdSec": 0.83
   },
   {
    "beat": 124,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 3/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "终局冲刺"
   },
@@ -251,8 +405,44 @@
    "beat": 126,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 4/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 128,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 130,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 132,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 134,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "终局冲刺"
   },
@@ -260,17 +450,17 @@
    "beat": 136,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 1/4",
-   "hint": "连夹组，夹完马上放松",
-   "prep": "马上快夹!",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "终局冲刺"
   },
   {
    "beat": 138,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 2/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "终局冲刺"
   },
@@ -278,28 +468,118 @@
    "beat": 140,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 3/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "终局冲刺"
   },
   {
    "beat": 142,
+   "length": 2,
+   "lane": 1,
+   "label": "长夹保持!",
+   "hint": "长夹保持，尾巴过环就放松",
+   "prep": "吸气 · 准备长夹",
+   "section": "终局冲刺",
+   "holdSec": 0.83
+  },
+  {
+   "beat": 146,
    "length": 0.72,
    "lane": 0,
-   "label": "快夹 4/4",
-   "hint": "连夹组，夹完马上放松",
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
    "prep": "",
    "section": "终局冲刺"
   },
   {
-   "beat": 144,
-   "length": 4,
-   "lane": 1,
-   "label": "稳住夹紧!",
-   "hint": "轻夹保持，尾巴过环就放松",
-   "prep": "吸气 · 准备长夹",
-   "holdSec": 1.6,
+   "beat": 148,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 150,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 152,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 154,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 156,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 158,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 160,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 162,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 164,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
+   "section": "终局冲刺"
+  },
+  {
+   "beat": 166,
+   "length": 0.72,
+   "lane": 0,
+   "label": "短夹",
+   "hint": "短夹一下，马上放松",
+   "prep": "",
    "section": "终局冲刺"
   }
  ],
@@ -445,18 +725,11 @@
  ],
  "rests": [
   {
-   "beat": 72,
-   "length": 8,
+   "beat": 104,
+   "length": 4,
    "label": "呼气放松~",
    "hint": "完全放松，等下一段鼓点进来",
    "section": "铁流推进"
-  },
-  {
-   "beat": 152,
-   "length": 8,
-   "label": "呼气放松~",
-   "hint": "完全放松，等下一段鼓点进来",
-   "section": "终局冲刺"
   }
  ]
 }
